@@ -110,5 +110,5 @@ The Platform pages show an **estimate**: call minutes from the voice agent's `ca
 - No SMS or WhatsApp alerts yet.
 - No error alerting. Look at Platform health each day until a monitor is added.
 - No staging environment. Use a test tenant and the two test scripts.
-- Migrations `001` to `005` are in Supabase but not yet saved in `supabase/migrations/`. Run `supabase db pull` with a Supabase access token to bring them into the repo.
+- Migrations `001` to `004a` are in Supabase but not yet saved in `supabase/migrations/` (see the README there). Run `supabase db pull` with a Supabase access token to bring them into the repo. Until then the repo alone cannot rebuild the database.
 - Sarvam agent creation is manual.
