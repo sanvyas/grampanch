@@ -1,7 +1,10 @@
+import { FormEvent, useState } from "react";
 import { NavLink, Outlet, Link } from "react-router-dom";
-import { LayoutDashboard, ListChecks, Inbox, PlusCircle, Users, Settings, PhoneCall, LogOut, Activity, Building2, BarChart3, ScrollText, SlidersHorizontal, ShieldCheck } from "lucide-react";
+import { LayoutDashboard, ListChecks, Inbox, PlusCircle, Users, Settings, PhoneCall, LogOut, Activity, Building2, BarChart3, ScrollText, SlidersHorizontal, ShieldCheck, KeyRound } from "lucide-react";
 import { useAuth } from "../lib/auth";
 import { useT } from "../lib/i18n";
+import { sb } from "../lib/supabase";
+import { Modal, useToast } from "./ui";
 
 export function Logo({ dark }: { dark?: boolean }) {
   const { t } = useT();
@@ -13,10 +16,35 @@ export function Logo({ dark }: { dark?: boolean }) {
   );
 }
 
+function ChangeMyPassword({ onClose }: { onClose: () => void }) {
+  const { t } = useT(); const toast = useToast();
+  const [pw, setPw] = useState(""); const [pw2, setPw2] = useState(""); const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
+  async function submit(e: FormEvent) {
+    e.preventDefault(); setErr("");
+    if (pw.length < 8) { setErr(t("pw_short")); return; }
+    if (pw !== pw2) { setErr(t("pw_mismatch")); return; }
+    setBusy(true);
+    const { error } = await sb.auth.updateUser({ password: pw });
+    setBusy(false);
+    if (error) { setErr(error.message); return; }
+    toast(t("saved")); onClose();
+  }
+  return (
+    <Modal title={t("change_pw")} onClose={onClose}>
+      <form onSubmit={submit}>
+        <label className="f"><span>{t("new_password")}</span><input type="password" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} minLength={8} required autoFocus /></label>
+        <label className="f"><span>{t("confirm_password")}</span><input type="password" autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} minLength={8} required /></label>
+        {err && <div className="errbox" role="alert" style={{ marginBottom: "1rem" }}>{err}</div>}
+        <div className="act-row"><button className="btn" disabled={busy}>{t("save_password")}</button><button type="button" className="btn ghost" onClick={onClose}>{t("cancel")}</button></div>
+      </form>
+    </Modal>
+  );
+}
+
 type NavDef = { to: string; icon: any; label: string; end?: boolean };
 
 export function Shell({ platform }: { platform?: boolean }) {
-  const { me, signOut, can } = useAuth(); const { t, lang, setLang } = useT();
+  const { me, signOut, can } = useAuth(); const { t, lang, setLang } = useT(); const [pwOpen, setPwOpen] = useState(false);
   const wholeTown = me?.member?.case_scope === "all" && can("dashboard.view");
   let items: NavDef[] = [];
   if (platform) {
@@ -49,8 +77,10 @@ export function Shell({ platform }: { platform?: boolean }) {
         <Link to={platform ? "/platform" : "/"} className="brand"><Logo dark /></Link>
         <div className="who"><strong>{orgName}</strong><small>{me?.member?.full_name ?? ""} {roleLabel && `· ${roleLabel}`}</small></div>
         <button className="lang" onClick={() => setLang(lang === "hi" ? "en" : "hi")} aria-label="Language">{lang === "hi" ? "EN" : "हिं"}</button>
+        <button className="out" onClick={() => setPwOpen(true)} aria-label={t("change_pw")} title={t("change_pw")}><KeyRound size={20} /></button>
         <button className="out" onClick={signOut} aria-label={t("signout")}><LogOut size={20} /></button>
       </header>
+      {pwOpen && <ChangeMyPassword onClose={() => setPwOpen(false)} />}
       {!platform && me?.tenant?.is_demo && <div className="demo-ribbon">{lang === "hi" ? "डेमो — सारी जानकारी काल्पनिक है" : "Demo — all data is fictional"}</div>}
       <div className="body">
         <nav className="side" aria-label="Main">

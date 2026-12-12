@@ -22,15 +22,18 @@ Product name: **Samadhan Desk**. Audience: low-tech government officers, so Hind
 - Assignment is rules-based (routing rule, else least-busy officer in department). SLA escalation runs via pg_cron every 15 minutes. LLM triage is optional, fail-open, off by default.
 - Hindi first, English toggle (src/lib/i18n.tsx). Design: indigo ink, marigold primary, madder red ONLY for overdue/errors; five-block status band is the signature element.
 
-## Status at handoff (2026-12-12)
-Done and tested: schema, RLS, agent API (incl. retry without duplicate), permission checks (electrician sees only electricity, platform admin sees no case contents), security advisor fixes.
-Not done:
-- Web app built but NOT deployed and not yet browser-tested against live data. Deploy `dist` to Netlify.
-- Demo tenant `jawas-gp` exists (58 fictional cases, 9 demo users, shared password in src/pages/Auth.tsx). Platform admin is `platform@samadhan.demo`; its temporary password was given to the owner in chat, not stored here. There is no change-password screen for platform admins yet.
-- Enable leaked-password protection in Supabase Auth settings (dashboard only).
-- Not built: SMS/WhatsApp notifications, citizen photo link, AI triage key, automatic Sarvam agent creation (tool configs are shown on the in-app "Voice agent" page).
-- Still to produce: screenshots, Sarvam tool config doc, spec and pitch deck for superiors.
-- Earlier artefacts (not in this repo): Gram-Panchayat-Voice-Agent-Prompt.md and Gram-Panchayat-Knowledge-Base-v1.md; they should be split per article for Sarvam retrieval and rewritten for Rajasthan.
+## Roles and permissions (migration 006, live)
+- Roles are per panchayat rows in `roles`: a list of permission keys plus `case_scope` (all/department/assigned) and `status_scope` (any/own). Four presets are seeded for every tenant (tenant_admin, supervisor, officer, viewer = Sarpanch); presets are locked. Custom roles are made on the Roles page.
+- Permission keys: case.create, case.comment, case.status, case.reopen_close, case.assign, case.phone, assignable, receives_cases, dashboard.view, team.manage, roles.manage, settings.manage.
+- All checks go through `app.has_perm()` / `app.status_scope()` in the database; the web app only hides what the server would refuse (`can()` in src/lib/auth.tsx). `members.role` is still filled (from `roles.legacy_key`) for backward compatibility.
+- admin-api rules: nobody can grant more than they hold (`assertGrantable`), nobody changes their own role or active flag, the last admin cannot be removed, presets are locked, a role in use cannot be deleted, the platform admin can reset passwords of panchayat admins only.
+
+## Status (2026-12-12)
+Done and tested: schema, RLS, roles and permissions, agent API (29 checks, `tests/api-smoke.mjs`), admin guardrails (32 checks, `tests/admin-guard.mjs`), rate limits on the agent API, per-panchayat cost with rental and GST, change-password for everyone, calmer UI, Team edit, Roles page.
+Web app: built and browser-tested as supervisor, officer, sarpanch and platform admin. Deployed as a Netlify deploy preview; NOT yet published to production (needs a click in Netlify, or link the repo).
+Demo tenant `jawas-gp` holds fictional data and shared-password demo users. Do not use it for real calls. Create a real, non-demo panchayat from the Platform page. Platform admin is `platform@samadhan.demo`; its password was shared in chat: change it with the key icon in the top bar.
+Not done: leaked-password protection (Supabase dashboard only), SMS/WhatsApp alerts, citizen photo link, AI triage key, automatic Sarvam agent creation, error alerting, staging, export of migrations 001-005 into the repo (`supabase db pull`), the Sarvam tool config doc, the spec and pitch deck, KB split per article for Sarvam and a Rajasthan rewrite.
+See docs/RUNBOOK.md for deploy order, rollback, adding a panchayat, and the go-live checklist.
 
 ## Run locally
 `cp .env.example .env && npm install && npm run dev`

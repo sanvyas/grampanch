@@ -61,6 +61,7 @@ const D: Record<string, [string, string]> = {
   ag_rotate_warn: ["नई कुंजी बनने पर पुरानी कुंजी तुरंत बंद हो जाएगी। वॉइस एजेंट में नई कुंजी डालनी होगी।", "The old key stops working immediately. You must paste the new key into the voice agent."],
   ag_key_once: ["यह कुंजी सिर्फ़ अभी दिख रही है। इसे कॉपी कर लें।", "This key is shown only now. Copy it."],
   ag_tools: ["Sarvam में डालने के लिए टूल", "Tools to add in Sarvam"],
+  change_pw: ["मेरा पासवर्ड बदलें", "Change my password"], pw_mismatch: ["दोनों पासवर्ड एक जैसे नहीं हैं।", "The two passwords do not match."], confirm_password: ["पासवर्ड दोबारा लिखें", "Type the password again"],
   // roles and team editing
   nav_roles: ["भूमिकाएँ", "Roles"], t_edit: ["बदलें", "Edit"], t_edit_title: ["सदस्य की जानकारी बदलें", "Edit team member"], t_you: ["आप", "You"],
   t_open_warn: ["इनके नाम {n} खुले केस हैं। भूमिका बदलने पर ये केस इन्हीं के पास रहेंगे। चाहें तो पहले उन्हें किसी और को सौंप दें।", "They hold {n} open case(s). If you change the role, the cases stay with them. You may want to reassign them first."],

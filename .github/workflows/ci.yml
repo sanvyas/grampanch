@@ -1,0 +1,23 @@
+name: ci
+on:
+  push:
+    branches: [main, "claude/**"]
+  pull_request:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm }
+      - run: npm ci
+      - name: Type-check and build (production flags)
+        run: npm run build
+        env:
+          VITE_SUPABASE_URL: https://zwkalzafrswwrqauvevv.supabase.co
+          VITE_SUPABASE_KEY: sb_publishable_O2J0yc20YzRIBHpiLMTqfA_SeQmDIWr
+          VITE_DEMO_LOGIN: "0"
+      - name: Production bundle must not contain the demo password
+        run: "! grep -rq 'Samadhan@2026' dist/assets"
+      - name: Edge function syntax check
+        run: npx --yes esbuild supabase/functions/agent-api/index.ts supabase/functions/admin-api/index.ts --bundle=false --format=esm --outdir=/tmp/fn-check --log-level=error

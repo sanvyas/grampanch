@@ -79,6 +79,15 @@ Deno.serve(async (req) => {
   if ((key as any).tenants?.status !== "active") return json({ ok: false, error: "tenant_suspended" }, 403);
   const tenant = key.tenant_id as string;
 
+  // Abuse guard: a leaked key or a looping agent cannot flood one panchayat. Limits are far above real call traffic.
+  const minuteAgo = new Date(Date.now() - 60_000).toISOString();
+  const { count: recent } = await svc.from("usage_events").select("id", { count: "exact", head: true }).eq("tenant_id", tenant).eq("kind", "api_request").gte("created_at", minuteAgo);
+  if ((recent ?? 0) >= 120) return json({ ok: false, error: "rate_limited", say_en: "The system is busy. Please try again in a minute.", say_hi: "सिस्टम अभी व्यस्त है। कृपया एक मिनट बाद कोशिश करें।" }, 429);
+  if (route === "create-case") {
+    const { count: fresh } = await svc.from("cases").select("id", { count: "exact", head: true }).eq("tenant_id", tenant).eq("source", "voice").gte("created_at", new Date(Date.now() - 600_000).toISOString());
+    if ((fresh ?? 0) >= 30) return json({ ok: false, error: "rate_limited", say_en: "Many complaints are coming in. Please call the panchayat office.", say_hi: "अभी बहुत शिकायतें आ रही हैं। कृपया पंचायत कार्यालय को फ़ोन करें।" }, 429);
+  }
+
   let status = 200; let result: Record<string, unknown> = {};
   try {
     const text = await req.text();

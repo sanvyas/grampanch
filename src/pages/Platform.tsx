@@ -49,11 +49,11 @@ export function PlatformTenants() {
       <div className="page-head"><h1>{t("pl_tenants")}</h1><button className="btn" onClick={() => setWiz(true)}><Plus size={20} />New panchayat</button></div>
       {d.length === 0 ? <Empty>No panchayat yet. Add the first one.</Empty> : (
         <div className="scroll-x"><table className="tbl">
-          <thead><tr><th>Panchayat</th><th className="r">Staff</th><th className="r">Cases (open)</th><th className="r">Minutes 30d</th><th className="r">Cost 30d</th><th>API key</th><th></th></tr></thead>
+          <thead><tr><th>Panchayat</th><th className="r">Staff</th><th className="r">Cases (open)</th><th className="r">Minutes 30d</th><th className="r" title="Call cost + number rental + GST">Est. cost 30d (with GST)</th><th>API key</th><th></th></tr></thead>
           <tbody>{d.map((x) => (
             <tr key={x.id} style={x.status !== "active" ? { opacity: 0.6 } : undefined}>
               <td><strong>{x.name}</strong> {x.is_demo && <span className="tag">demo</span>} {x.status !== "active" && <span className="tag">suspended</span>}<br /><small className="hint">{[x.block, x.district, x.state].filter(Boolean).join(", ")} · {x.slug}</small></td>
-              <td className="r">{x.members}</td><td className="r">{x.cases_total} ({x.cases_open})</td><td className="r">{Math.round(x.minutes_30d)}</td><td className="r">{inr(x.cost_30d)}</td>
+              <td className="r">{x.members}</td><td className="r">{x.cases_total} ({x.cases_open})</td><td className="r">{Math.round(x.minutes_30d)}</td><td className="r">{inr(x.total_30d_gst ?? x.cost_30d)}<br /><small className="hint">calls {inr(x.cost_30d)} + rental {inr(x.rental_30d ?? 0)}</small></td>
               <td><code>{x.key_prefix ?? "—"}</code></td>
               <td className="act">
                 <button className="btn ghost sm" disabled={busy === x.id} onClick={() => act(x.id, () => sb.rpc("admin_set_tenant_status", { p_tenant: x.id, p_status: x.status === "active" ? "suspended" : "active" }))}>{x.status === "active" ? "Suspend" : "Reactivate"}</button>{" "}
@@ -117,7 +117,7 @@ export function PlatformUsage() {
       <div className="page-head"><h1>Usage and cost</h1></div>
       <div className="kpis">
         <div className="kpi"><b>{inr(tot.cost)}</b><span>Estimated cost, 30 days (ex GST)</span></div>
-        <div className="kpi"><b>{inr(tot.cost * (1 + (r.gst ?? 18) / 100))}</b><span>With {r.gst ?? 18}% GST</span></div>
+        <div className="kpi"><b>{inr(tot.cost * (1 + (r.gst_percent ?? 18) / 100))}</b><span>With {r.gst_percent ?? 18}% GST</span></div>
         <div className="kpi"><b>{tot.calls}</b><span>Calls</span></div>
         <div className="kpi"><b>{Math.round(tot.min)}</b><span>Minutes</span></div>
       </div>
@@ -176,10 +176,10 @@ export function PlatformSettings() {
       <section className="panel" style={{ maxWidth: 720, marginTop: "1rem" }}>
         <h2>Rates used for cost estimates (₹)</h2>
         <div className="row2">
-          <label className="f"><span>Voice agent, per minute</span><input type="number" step="0.05" value={rates.agent_per_min ?? 3.5} onChange={num("agent_per_min")} /></label>
-          <label className="f"><span>Telephony, per 30-second pulse</span><input type="number" step="0.05" value={rates.telephony_per_pulse ?? 0.2} onChange={num("telephony_per_pulse")} /></label>
-          <label className="f"><span>Number rental, per 30 days</span><input type="number" step="1" value={rates.rental_per_30d ?? 59} onChange={num("rental_per_30d")} /></label>
-          <label className="f"><span>GST %</span><input type="number" step="1" value={rates.gst ?? 18} onChange={num("gst")} /></label>
+          <label className="f"><span>Voice agent, per minute</span><input type="number" step="0.05" value={rates.agent_per_min_inr ?? 3.5} onChange={num("agent_per_min_inr")} /></label>
+          <label className="f"><span>Telephony, per 30-second pulse</span><input type="number" step="0.05" value={rates.telephony_per_pulse_inr ?? 0.2} onChange={num("telephony_per_pulse_inr")} /></label>
+          <label className="f"><span>Number rental, per 30 days</span><input type="number" step="1" value={rates.number_rental_inr ?? 59} onChange={num("number_rental_inr")} /></label>
+          <label className="f"><span>GST %</span><input type="number" step="1" value={rates.gst_percent ?? 18} onChange={num("gst_percent")} /></label>
         </div>
         <div className="act-row"><button className="btn" disabled={busy} onClick={() => save("rates", rates)}>{t("save")}</button></div>
       </section>
