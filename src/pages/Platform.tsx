@@ -122,7 +122,7 @@ export function PlatformUsage() {
         <div className="kpi"><b>{Math.round(tot.min)}</b><span>Minutes</span></div>
       </div>
       <section className="panel"><h2>Daily cost (₹)</h2>
-        <div style={{ height: 220 }}><ResponsiveContainer width="100%" height="100%"><BarChart data={rows} margin={{ left: -10, right: 8, top: 8 }}><CartesianGrid stroke="#D5D9CC" strokeDasharray="3 3" vertical={false} /><XAxis dataKey="label" tick={{ fontSize: 12 }} interval="preserveStartEnd" minTickGap={20} /><YAxis tick={{ fontSize: 12 }} /><Tooltip contentStyle={{ border: "2px solid #17204A", borderRadius: 6 }} /><Bar dataKey="cost" fill="#17204A" radius={[2, 2, 0, 0]} /></BarChart></ResponsiveContainer></div>
+        <div style={{ height: 220 }}><ResponsiveContainer width="100%" height="100%"><BarChart data={rows} margin={{ left: -10, right: 8, top: 8 }}><CartesianGrid stroke="#E4E7EC" strokeDasharray="3 3" vertical={false} /><XAxis dataKey="label" tick={{ fontSize: 12 }} interval="preserveStartEnd" minTickGap={20} /><YAxis tick={{ fontSize: 12 }} /><Tooltip contentStyle={{ border: "1px solid #DDE1E7", borderRadius: 8 }} /><Bar dataKey="cost" fill="#2F4A8A" radius={[2, 2, 0, 0]} /></BarChart></ResponsiveContainer></div>
       </section>
       <section className="panel" style={{ marginTop: "1rem" }}><h2>By panchayat</h2>
         <div className="scroll-x"><table className="tbl"><thead><tr><th>Panchayat</th><th className="r">Calls</th><th className="r">Minutes</th><th className="r">Cost</th></tr></thead>

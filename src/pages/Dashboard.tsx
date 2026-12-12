@@ -43,12 +43,12 @@ export function Dashboard() {
         <div style={{ height: 220 }} aria-label={t("d_trend")}>
           <ResponsiveContainer width="100%" height="100%">
             <AreaChart data={daily} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
-              <CartesianGrid stroke="#D5D9CC" strokeDasharray="3 3" vertical={false} />
-              <XAxis dataKey="label" tick={{ fontSize: 12, fill: "#4A5273" }} interval="preserveStartEnd" minTickGap={24} />
-              <YAxis allowDecimals={false} tick={{ fontSize: 12, fill: "#4A5273" }} />
-              <Tooltip contentStyle={{ border: "2px solid #17204A", borderRadius: 6, fontFamily: "Mukta" }} formatter={(v: any, n: any) => [v, n === "created" ? t("d_created") : t("s_resolved")]} />
-              <Area type="monotone" dataKey="created" stroke="#17204A" strokeWidth={2.5} fill="#DDE1F2" />
-              <Area type="monotone" dataKey="resolved" stroke="#1E6B4A" strokeWidth={2.5} fill="#D6EBDD" />
+              <CartesianGrid stroke="#E4E7EC" strokeDasharray="3 3" vertical={false} />
+              <XAxis dataKey="label" tick={{ fontSize: 12, fill: "#5B6472" }} interval="preserveStartEnd" minTickGap={24} />
+              <YAxis allowDecimals={false} tick={{ fontSize: 12, fill: "#5B6472" }} />
+              <Tooltip contentStyle={{ border: "1px solid #DDE1E7", borderRadius: 8, fontFamily: "Mukta" }} formatter={(v: any, n: any) => [v, n === "created" ? t("d_created") : t("s_resolved")]} />
+              <Area type="monotone" dataKey="created" stroke="#2F4A8A" strokeWidth={2} fill="#E8EDF8" />
+              <Area type="monotone" dataKey="resolved" stroke="#276749" strokeWidth={2} fill="#E3F1E8" />
             </AreaChart>
           </ResponsiveContainer>
         </div>

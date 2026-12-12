@@ -6,8 +6,8 @@ import { useT } from "../lib/i18n";
 export function Logo({ dark }: { dark?: boolean }) {
   const { t } = useT();
   return (
-    <span className="brand" style={dark ? { color: "var(--ink)", fontFamily: "var(--head)", fontWeight: 800, display: "inline-flex", gap: ".6rem", alignItems: "center", fontSize: "1.1rem" } : undefined}>
-      <svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="6" fill={dark ? "#17204A" : "#F2A900"} /><rect x="4" y="21" width="5" height="7" fill={dark ? "#F2A900" : "#17204A"} /><rect x="10" y="17" width="5" height="11" fill={dark ? "#F2A900" : "#17204A"} /><rect x="16" y="13" width="5" height="15" fill={dark ? "#F2A900" : "#17204A"} /><rect x="22" y="8" width="5" height="20" fill={dark ? "#F2A900" : "#17204A"} /></svg>
+    <span className="brand" style={dark ? { color: "var(--ink)", fontFamily: "var(--head)", fontWeight: 700, display: "inline-flex", gap: ".6rem", alignItems: "center", fontSize: "1.1rem" } : undefined}>
+      <svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="6" fill="#2F4A8A" /><rect x="4" y="21" width="5" height="7" fill="#fff" /><rect x="10" y="17" width="5" height="11" fill="#fff" /><rect x="16" y="13" width="5" height="15" fill="#fff" /><rect x="22" y="8" width="5" height="20" fill="#fff" /></svg>
       {t("app")}
     </span>
   );
@@ -45,7 +45,7 @@ export function Shell({ platform }: { platform?: boolean }) {
   return (
     <div className="shell">
       <header className="top">
-        <Link to={platform ? "/platform" : "/"} className="brand"><Logo /></Link>
+        <Link to={platform ? "/platform" : "/"} className="brand"><Logo dark /></Link>
         <div className="who"><strong>{orgName}</strong><small>{me?.member?.full_name ?? ""} {roleLabel && `· ${roleLabel}`}</small></div>
         <button className="lang" onClick={() => setLang(lang === "hi" ? "en" : "hi")} aria-label="Language">{lang === "hi" ? "EN" : "हिं"}</button>
         <button className="out" onClick={signOut} aria-label={t("signout")}><LogOut size={20} /></button>
