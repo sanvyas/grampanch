@@ -61,6 +61,15 @@ async function checkDepartment(tenant_id: string, department_id: string | null) 
   if (!d) throw new Fail("department_not_found");
 }
 
+// The shared-password demo logins sit on a public link. Keep visitors from locking those accounts out or re-roling them.
+async function assertNotDemoSeed(me: Me, tenant_id: string, uid: string) {
+  if (me.isPlatform) return;
+  const { data: t } = await svc.from("tenants").select("is_demo").eq("id", tenant_id).maybeSingle();
+  if (!t?.is_demo) return;
+  const { data: u } = await svc.auth.admin.getUserById(uid);
+  if (u?.user?.email?.endsWith(".demo")) throw new Fail("demo_account_locked", 403);
+}
+
 // How many other active people can still change settings. Never let this reach zero.
 async function otherAdmins(tenant_id: string, excludeUser?: string, excludeRole?: string) {
   const { data: rs } = await svc.from("roles").select("id").eq("tenant_id", tenant_id).contains("permissions", ["settings.manage"]);
@@ -229,6 +238,7 @@ Deno.serve(async (req) => {
         if (!m || (tenant_id && m.tenant_id !== tenant_id)) throw new Fail("not_found", 404);
         const target = m as Member & { role_row: RoleRow };
         assertGrantable(me, target.role_row);
+        await assertNotDemoSeed(me, m.tenant_id, uid);
         const wantsRole = body.role !== undefined || body.role_id !== undefined;
         const newRole = wantsRole ? await getRole(m.tenant_id, { role_id: s(body.role_id, 60) || undefined, role: s(body.role, 20) || undefined }) : target.role_row;
         if (wantsRole) assertGrantable(me, newRole);
@@ -306,6 +316,7 @@ Deno.serve(async (req) => {
         if (!m || (tenant_id && m.tenant_id !== tenant_id)) throw new Fail("not_found", 404);
         const targetRole = (m as Member & { role_row: RoleRow }).role_row;
         assertGrantable(me, targetRole);
+        await assertNotDemoSeed(me, m.tenant_id, uid);
         // Platform staff may only recover a panchayat admin account, never read their way into other staff accounts.
         if (me.isPlatform && !targetRole.permissions.includes("settings.manage")) throw new Fail("platform_can_reset_admins_only", 403);
         const pw = tempPassword();

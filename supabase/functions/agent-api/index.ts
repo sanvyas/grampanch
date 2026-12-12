@@ -85,7 +85,7 @@ Deno.serve(async (req) => {
   if ((recent ?? 0) >= 120) return json({ ok: false, error: "rate_limited", say_en: "The system is busy. Please try again in a minute.", say_hi: "सिस्टम अभी व्यस्त है। कृपया एक मिनट बाद कोशिश करें।" }, 429);
   if (route === "create-case") {
     const { count: fresh } = await svc.from("cases").select("id", { count: "exact", head: true }).eq("tenant_id", tenant).eq("source", "voice").gte("created_at", new Date(Date.now() - 600_000).toISOString());
-    if ((fresh ?? 0) >= 30) return json({ ok: false, error: "rate_limited", say_en: "Many complaints are coming in. Please call the panchayat office.", say_hi: "अभी बहुत शिकायतें आ रही हैं। कृपया पंचायत कार्यालय को फ़ोन करें।" }, 429);
+    if ((fresh ?? 0) >= 100) return json({ ok: false, error: "rate_limited", say_en: "Many complaints are coming in. Please call the panchayat office.", say_hi: "अभी बहुत शिकायतें आ रही हैं। कृपया पंचायत कार्यालय को फ़ोन करें।" }, 429);
   }
 
   let status = 200; let result: Record<string, unknown> = {};
@@ -95,6 +95,12 @@ Deno.serve(async (req) => {
     const body = text ? JSON.parse(text) : {};
     const phone = str(body.phone ?? body.caller_phone ?? body.user_identifier, 40);
     if (route === "create-case") {
+      // One caller cannot file a stream of complaints (power cuts still let many different villagers through).
+      const digits = (phone ?? "").replace(/\D/g, "").slice(-10);
+      if (digits.length === 10) {
+        const { count: mine } = await svc.from("cases").select("id", { count: "exact", head: true }).eq("tenant_id", tenant).like("reporter_phone", `%${digits}`).gte("created_at", new Date(Date.now() - 600_000).toISOString());
+        if ((mine ?? 0) >= 5) return json({ ok: false, error: "rate_limited", say_en: "You have already registered several complaints just now. Please call the panchayat office.", say_hi: "आप अभी कई शिकायतें दर्ज कर चुके हैं। कृपया पंचायत कार्यालय को फ़ोन करें।" }, 429);
+      }
       const description = str(body.description) ?? str(body.title);
       if (!description) { status = 400; result = { ok: false, error: "description_required" }; }
       else {

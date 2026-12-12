@@ -34,7 +34,7 @@ Test tenants cannot be deleted with a plain `delete`, because case history is ap
 
 ```sql
 begin;
-set local session_replication_role = replica;  -- test tenants only. Switches off the append-only guard and cascades.
+set local session_replication_role = replica;  -- test tenants only. Switches off the append-only guard for the next statements.
 delete from attachments where tenant_id='<TENANT_ID>';
 delete from case_events where tenant_id='<TENANT_ID>';
 delete from cases where tenant_id='<TENANT_ID>';
@@ -48,9 +48,7 @@ delete from api_keys where tenant_id='<TENANT_ID>';
 delete from usage_events where tenant_id='<TENANT_ID>';
 delete from audit_log where tenant_id='<TENANT_ID>';
 delete from tenants where id='<TENANT_ID>';
-delete from auth.identities where user_id in (select id from auth.users where email like '%@<SLUG>.%');
-delete from auth.sessions where user_id in (select id from auth.users where email like '%@<SLUG>.%');
-delete from auth.refresh_tokens where user_id in (select id::text from auth.users where email like '%@<SLUG>.%');
+set local session_replication_role = origin;  -- back to normal so deleting the login accounts cleans every auth table
 delete from auth.users where email like '%@<SLUG>.%';
 commit;
 ```
@@ -87,7 +85,7 @@ The platform admin can see counts, usage, cost and health. It cannot see case co
 
 ## 5. Going live for real calls (checklist)
 
-- [ ] Production site is published from `main` or a deploy you chose (Netlify, Deploys, Publish). Production builds have demo logins off by `netlify.toml`.
+- [ ] Production site is published from `main` or a deploy you chose (Netlify, Deploys, Publish). `netlify.toml` asks for demo logins off in production, but **verify it**: open the live login page and check there are no demo buttons, and that the site's JavaScript does not contain `Samadhan@2026`. If a site-level `VITE_DEMO_LOGIN` variable in Netlify overrides it, set that to `0`.
 - [ ] A **real** panchayat exists (not demo). Do not use `jawas-gp`: it holds fictional cases and demo users with a shared password.
 - [ ] Supabase Auth, Settings, **Leaked password protection** is on. (Dashboard only.)
 - [ ] The panchayat admin has changed their temporary password and created the real staff accounts. Demo users do not exist in this panchayat.
@@ -103,7 +101,7 @@ The Platform pages show an **estimate**: call minutes from the voice agent's `ca
 
 ## 7. Limits and guards already in place
 
-- Voice agent API: 120 requests a minute and 30 new complaints in 10 minutes per panchayat, then a polite 429 the agent can speak. Payload size caps. Retries with the same `interaction_id` never make duplicate cases. Status checks lock after wrong phone digits.
+- Voice agent API: 120 requests a minute and 100 new complaints in 10 minutes per panchayat, and 5 complaints in 10 minutes from one caller number (tunable in `agent-api/index.ts`), then a polite 429 the agent can speak. Payload size caps. Retries with the same `interaction_id` never make duplicate cases. Status checks lock after wrong phone digits.
 - Case history and the audit log cannot be edited or deleted.
 - Nobody can give a role more power than they have themselves; the last admin of a panchayat cannot be removed; nobody can change their own role.
 

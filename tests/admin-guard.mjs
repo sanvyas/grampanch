@@ -55,8 +55,13 @@ ok("supervisor cannot switch off the admin", r.error === "role_too_powerful", JS
 r = await admin(sup, { action: "reset_password", user_id: adminRow.user_id });
 ok("supervisor cannot reset the admin's password", r.error === "role_too_powerful", JSON.stringify(r));
 const supRow = (await rest(sup, `members?tenant_id=eq.${tid}&role_id=eq.${byKey.supervisor.id}&select=user_id`))[0];
-r = await admin(sup, { action: "update_member", user_id: supRow.user_id, role: "viewer" });
+r = await admin(tadmin, { action: "update_member", user_id: adminRow.user_id, role: "viewer" });
 ok("nobody can change their own role", r.error === "cannot_change_self", JSON.stringify(r));
+const elecRow = (await rest(sup, `members?tenant_id=eq.${tid}&full_name=like.*बिजली*&select=user_id`))[0];
+r = await admin(sup, { action: "reset_password", user_id: elecRow.user_id });
+ok("on a demo panchayat, seeded demo accounts cannot be reset by users", r.error === "demo_account_locked", JSON.stringify(r));
+r = await admin(sup, { action: "update_member", user_id: elecRow.user_id, active: false });
+ok("on a demo panchayat, seeded demo accounts cannot be switched off", r.error === "demo_account_locked", JSON.stringify(r));
 r = await admin(sup, { action: "update_role", role_id: byKey.officer.id, name_en: "Officer", permissions: ["case.create"] });
 ok("preset roles are locked", r.error === "preset_locked", JSON.stringify(r));
 r = await admin(sup, { action: "delete_role", role_id: clerkRole.id });

@@ -86,6 +86,14 @@ check("add-note with verification", r.j.ok === true && !!r.j.say_hi);
 r = await call("add-note", { case_no: noteNo, last4: "0000" === last4 ? "1111" : "0000", note: "x" });
 check("add-note with wrong digits is refused", r.j.ok !== true);
 
+console.log("Abuse guard");
+const spamPhone = "9" + String(Date.now()).slice(-9);
+let spamCodes = [];
+for (let i = 0; i < 7; i++) { const x = await call("create-case", { description: `spam test ${i}`, phone: spamPhone, interaction_id: `${iid}-spam${i}` }); spamCodes.push(x.s); }
+check("one caller is stopped after 5 complaints in 10 minutes", spamCodes.slice(0, 5).every((c) => c === 200) && spamCodes[6] === 429, spamCodes.join(","));
+const diff = await call("create-case", { description: "a different villager", phone: "9" + String(Date.now() + 7).slice(-9), interaction_id: `${iid}-other` });
+check("a different caller is not affected", diff.s === 200);
+
 console.log("End of call");
 r = await call("call-ended", { interaction_id: iid, duration_sec: 95, transcript: "test" });
 check("call-ended accepted", r.s === 200 && r.j.ok !== false, r.text.slice(0, 80));

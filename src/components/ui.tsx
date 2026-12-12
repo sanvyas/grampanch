@@ -106,6 +106,8 @@ export const errText = (e: unknown) => {
     preset_locked: "तैयार भूमिका बदली नहीं जा सकती / Built-in roles cannot be changed", role_name_taken: "इस नाम की भूमिका पहले से है / A role with this name already exists",
     members_need_department: "इस भूमिका के कुछ लोगों का विभाग तय नहीं है / Some people in this role have no department", invalid_permission: "अनुमति सही नहीं है / Invalid permission",
     platform_can_reset_admins_only: "प्लेटफ़ॉर्म सिर्फ़ पंचायत प्रशासक का पासवर्ड बदल सकता है / Platform can reset panchayat admins only", department_not_found: "विभाग नहीं मिला / Department not found",
+    demo_account_locked: "डेमो खाते बदले नहीं जा सकते / Demo accounts cannot be changed",
+    rate_limited: "अभी बहुत अनुरोध हैं, थोड़ी देर बाद कोशिश करें / Too many requests, try again shortly",
     invalid_role: "भूमिका सही नहीं है / Invalid role", invalid_scope: "दायरा सही नहीं है / Invalid scope", not_found: "नहीं मिला / Not found",
     invalid_slug: "छोटा नाम 3-40 अक्षर: a-z, 0-9, - / Short name: 3–40 chars, a-z 0-9 -", name_required: "नाम ज़रूरी है / Name is required",
   };
