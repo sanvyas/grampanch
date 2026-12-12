@@ -30,7 +30,7 @@ Product name: **Samadhan Desk**. Audience: low-tech government officers, so Hind
 
 ## Status (2026-12-12)
 Done and tested: schema, RLS, roles and permissions, agent API (29 checks, `tests/api-smoke.mjs`), admin guardrails (32 checks, `tests/admin-guard.mjs`), rate limits on the agent API, per-panchayat cost with rental and GST, change-password for everyone, calmer UI, Team edit, Roles page.
-Web app: built and browser-tested as supervisor, officer, sarpanch and platform admin. Deployed as a Netlify deploy preview; NOT yet published to production (needs a click in Netlify, or link the repo).
+Web app: built and browser-tested locally against live data as supervisor, officer, sarpanch and platform admin. Netlify has only deploy previews made through the Agent Runner (the project is not linked to GitHub); nothing is published to the production URL. Publishing needs a click in Netlify (Deploys, Publish deploy) or linking the repo. After publishing, check the production login page has no demo buttons.
 Demo tenant `jawas-gp` holds fictional data and shared-password demo users. Do not use it for real calls. Create a real, non-demo panchayat from the Platform page. Platform admin is `platform@samadhan.demo`; its password was shared in chat: change it with the key icon in the top bar.
 Not done: leaked-password protection (Supabase dashboard only), SMS/WhatsApp alerts, citizen photo link, AI triage key, automatic Sarvam agent creation, error alerting, staging, export of migrations 001-005 into the repo (`supabase db pull`), the Sarvam tool config doc, the spec and pitch deck, KB split per article for Sarvam and a Rajasthan rewrite.
 See docs/RUNBOOK.md for deploy order, rollback, adding a panchayat, and the go-live checklist.
