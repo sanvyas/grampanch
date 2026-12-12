@@ -4,6 +4,7 @@ import { Camera, Phone, MapPin, Eye } from "lucide-react";
 import { sb, CASE_COLS, CaseRow, Status, isOpen, isOverdue } from "../lib/supabase";
 import { useAuth } from "../lib/auth";
 import { useT, fmtDateTime, ago } from "../lib/i18n";
+import { useAutoRefresh } from "../lib/useAutoRefresh";
 import { Spinner, Empty, ErrorBox, StatusBand, StatusChip, PriorityMark, DueMark, useToast, errText, Modal } from "../components/ui";
 
 function useNames() {
@@ -32,6 +33,7 @@ export function CaseList({ mine }: { mine?: boolean }) {
     if (error) setErr(error.message); else setRows(data as CaseRow[]);
   }, []);
   useEffect(() => { load(); }, [load]);
+  useAutoRefresh(async () => { const { data, error } = await sb.from("cases").select(CASE_COLS).order("created_at", { ascending: false }).limit(500); if (!error) setRows(data as CaseRow[]); });
 
   const base = useMemo(() => (rows ?? []).filter((c) => (!onlyMine || c.assignee_id === me?.user_id) && (!dept || c.department_id === dept)), [rows, onlyMine, dept, me]);
   const counts = useMemo(() => ({
@@ -49,7 +51,7 @@ export function CaseList({ mine }: { mine?: boolean }) {
       if (!s) return true;
       return String(c.case_no).includes(s) || c.title.toLowerCase().includes(s) || (c.description ?? "").toLowerCase().includes(s) || (c.location_text ?? "").toLowerCase().includes(s);
     }).sort((a, b) => {
-      if (tab === "open" || tab === "overdue") { const ao = isOverdue(a) ? 0 : 1, bo = isOverdue(b) ? 0 : 1; if (ao !== bo) return ao - bo; return (a.sla_due_at ?? "").localeCompare(b.sla_due_at ?? ""); }
+      if (tab === "open" || tab === "overdue") { const ao = isOverdue(a) ? 0 : 1, bo = isOverdue(b) ? 0 : 1; if (ao !== bo) return ao - bo; return b.created_at.localeCompare(a.created_at); }
       return b.created_at.localeCompare(a.created_at);
     });
   }, [base, tab, q]);
@@ -78,7 +80,7 @@ export function CaseList({ mine }: { mine?: boolean }) {
           {shown.map((c) => (
             <li key={c.id}>
               <Link to={`/cases/${c.id}`} className={`case ${isOverdue(c) ? "late" : c.priority === "urgent" && isOpen(c.status) ? "pri-urgent-row" : ""}`}>
-                <div className="case-top"><span className="case-no">#{c.case_no}</span><span style={{ display: "flex", gap: ".6rem", alignItems: "baseline" }}><PriorityMark p={c.priority} /><StatusChip status={c.status} /></span></div>
+                <div className="case-top"><span className="case-no">#{c.case_no}{Date.now() - new Date(c.created_at).getTime() < 86400000 && <span className="just-in">{t("just_in")}</span>}</span><span style={{ display: "flex", gap: ".6rem", alignItems: "baseline" }}><PriorityMark p={c.priority} /><StatusChip status={c.status} /></span></div>
                 <div className="case-title">{c.title}</div>
                 <StatusBand status={c.status} overdue={isOverdue(c)} compact />
                 <div className="case-meta">

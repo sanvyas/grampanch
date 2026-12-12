@@ -17,7 +17,7 @@ const D: Record<string, [string, string]> = {
   nav_dashboard: ["डैशबोर्ड", "Dashboard"], nav_mine: ["मेरे केस", "My cases"], nav_all: ["सभी केस", "All cases"], nav_new: ["नया केस", "New case"],
   nav_team: ["टीम", "Team"], nav_settings: ["सेटिंग", "Settings"], nav_agent: ["वॉइस एजेंट", "Voice agent"],
   // statuses
-  s_new: ["नया", "New"], s_assigned: ["सौंपा गया", "Assigned"], s_in_progress: ["काम चालू", "In progress"], s_resolved: ["हल हुआ", "Resolved"], s_closed: ["बंद", "Closed"],
+  just_in: ["अभी आया", "Just in"], s_new: ["नया", "New"], s_assigned: ["सौंपा गया", "Assigned"], s_in_progress: ["काम चालू", "In progress"], s_resolved: ["हल हुआ", "Resolved"], s_closed: ["बंद", "Closed"],
   p_urgent: ["अति आवश्यक", "Urgent"], p_high: ["ज़रूरी", "High"], p_normal: ["सामान्य", "Normal"], p_low: ["कम", "Low"],
   overdue: ["समय निकल गया", "Overdue"], due: ["अंतिम तिथि", "Due"],
   // case

@@ -224,3 +224,5 @@ fieldset.f .indent { margin-left: 2rem; border-left: 2px solid var(--line); padd
 .note-warn, .note-info { padding: .7rem .9rem; border-radius: var(--r); font-size: .95rem; margin: 0 0 1rem; }
 .note-warn { background: var(--wash); border: 1px solid var(--line); border-left: 4px solid #B7791F; }
 .note-info { background: var(--wash); border: 1px solid var(--line); }
+
+.just-in { margin-left: .5rem; font-size: .75rem; font-weight: 700; color: var(--gold); background: var(--gold-soft); padding: .1rem .45rem; border-radius: 999px; letter-spacing: 0; }

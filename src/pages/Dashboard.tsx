@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid } from "recharts";
 import { sb } from "../lib/supabase";
 import { useT } from "../lib/i18n";
+import { useAutoRefresh } from "../lib/useAutoRefresh";
 import { Spinner, ErrorBox, Empty, PriorityMark } from "../components/ui";
 
 export function Dashboard() {
@@ -14,6 +15,7 @@ export function Dashboard() {
     if (error) setErr(error.message); else setD(data);
   }, [days]);
   useEffect(() => { load(); }, [load]);
+  useAutoRefresh(async () => { const { data, error } = await sb.rpc("dashboard_stats", { p_days: days }); if (!error) setD(data); });
   if (err) return <ErrorBox msg={err} onRetry={load} />;
   if (!d) return <Spinner />;
   const nm = (o: any) => (lang === "hi" ? o.name_hi || o.name_en : o.name_en);

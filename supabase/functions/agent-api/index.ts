@@ -58,10 +58,17 @@ function say(kind: string, b: any) {
     say_en: b.duplicate ? `Your complaint is already registered. The number is ${sp}.` : `Your complaint is registered. The number is ${sp}. It has gone to the ${b.department_en} section. We expect it to be looked at by ${enDate(b.expected_by)}.`,
     say_hi: b.duplicate ? `आपकी शिकायत पहले ही दर्ज है। नंबर है ${sp}।` : `आपकी शिकायत दर्ज हो गई है। नंबर है ${sp}। यह ${b.department_hi} विभाग को भेजी गई है। इसे ${hiDate(b.expected_by)} तक देखा जाएगा।`,
   };
-  if (kind === "status") return {
-    say_en: `Complaint ${sp}: ${b.status_en}.${b.assigned_to ? ` Officer: ${b.assigned_to}.` : ""}${b.last_update ? ` Latest update: ${b.last_update}` : ""}`,
-    say_hi: `शिकायत ${sp}: ${b.status_hi}।${b.assigned_to ? ` अधिकारी: ${b.assigned_to}।` : ""}${b.last_update ? ` ताज़ा जानकारी: ${b.last_update}` : ""}`,
-  };
+  if (kind === "status") {
+    const desc = String(b.description ?? b.title ?? "").replace(/\s+/g, " ").slice(0, 120);
+    const open = b.status === "new" || b.status === "assigned" || b.status === "in_progress";
+    const prog = Array.isArray(b.progress) && b.progress.length ? b.progress[0] : null;
+    const upd = prog?.note ? String(prog.note).replace(/[.।\s]+$/, "") : null;
+    const done = b.status === "resolved" || b.status === "closed";
+    return {
+      say_en: `Complaint ${sp}${desc ? `, about: ${desc}` : ""}. Status: ${b.status_en}.${b.assigned_to ? ` Officer: ${b.assigned_to}.` : ""}${upd ? ` Progress so far: ${upd}.` : open ? " No update from the officer yet." : ""}${open && b.expected_by ? (b.overdue ? ` The expected date ${enDate(b.expected_by)} has passed and the office has been alerted.` : ` Expected to be looked at by ${enDate(b.expected_by)}.`) : ""}${done && b.resolution_note ? ` Resolution: ${b.resolution_note}.` : ""}`,
+      say_hi: `शिकायत ${sp}${desc ? `, विषय: ${desc}` : ""}। स्थिति: ${b.status_hi}।${b.assigned_to ? ` अधिकारी: ${b.assigned_to}।` : ""}${upd ? ` अब तक की प्रगति: ${upd}।` : open ? " अधिकारी की ओर से अभी कोई अपडेट नहीं है।" : ""}${open && b.expected_by ? (b.overdue ? ` अपेक्षित तारीख ${hiDate(b.expected_by)} निकल चुकी है, कार्यालय को सूचित कर दिया गया है।` : ` इसे ${hiDate(b.expected_by)} तक देखा जाएगा।`) : ""}${done && b.resolution_note ? ` समाधान: ${b.resolution_note}।` : ""}`,
+    };
+  }
   return { say_en: "", say_hi: "" };
 }
 
