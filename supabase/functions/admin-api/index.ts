@@ -6,7 +6,6 @@ const H = { "content-type": "application/json; charset=utf-8", "access-control-a
 const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: H });
 class Fail extends Error { status: number; constructor(m: string, s = 400) { super(m); this.status = s; } }
 
-const ROLES = ["tenant_admin", "supervisor", "officer", "viewer"];
 const tempPassword = () => { const a = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789"; return Array.from(crypto.getRandomValues(new Uint8Array(10)), (x) => a[x % a.length]).join(""); };
 async function sha256Hex(s: string) { const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)); return Array.from(new Uint8Array(b), (x) => x.toString(16).padStart(2, "0")).join(""); }
 const b64url = (u: Uint8Array) => btoa(String.fromCharCode(...u)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -24,8 +23,59 @@ async function whoami(req: Request) {
   if (error || !data.user) return null;
   const uid = data.user.id;
   const { data: pa } = await svc.from("platform_admins").select("user_id").eq("user_id", uid).maybeSingle();
-  const { data: m } = await svc.from("members").select("*").eq("user_id", uid).maybeSingle();
-  return { uid, email: data.user.email ?? undefined, isPlatform: !!pa, member: m as null | { tenant_id: string; role: string; active: boolean } };
+  const { data: m } = await svc.from("members").select("*, role_row:roles(*)").eq("user_id", uid).maybeSingle();
+  return { uid, email: data.user.email ?? undefined, isPlatform: !!pa, member: m as null | Member };
+}
+
+type RoleRow = { id: string; tenant_id: string; key: string | null; name_en: string; name_hi: string; is_preset: boolean; legacy_key: string; case_scope: string; status_scope: string; permissions: string[] };
+type Member = { user_id: string; tenant_id: string; role: string; role_id: string; department_id: string | null; full_name: string; active: boolean; role_row?: RoleRow };
+type Me = { uid: string; email?: string; isPlatform: boolean; member: Member | null };
+const PERMS = ["case.create", "case.comment", "case.status", "case.reopen_close", "case.assign", "case.phone", "assignable", "receives_cases", "dashboard.view", "team.manage", "roles.manage", "settings.manage"];
+const CASE_RANK: Record<string, number> = { assigned: 1, department: 2, all: 3 };
+const STATUS_RANK: Record<string, number> = { own: 1, any: 2 };
+
+const can = (me: Me, perm: string) => me.isPlatform || (!!me.member?.active && !!me.member.role_row?.permissions.includes(perm));
+const needsDept = (r: RoleRow) => r.case_scope === "department" || r.permissions.includes("receives_cases");
+
+async function getRole(tenant_id: string, p: { role_id?: string; role?: string }): Promise<RoleRow> {
+  const q = svc.from("roles").select("*").eq("tenant_id", tenant_id);
+  const { data } = p.role_id ? await q.eq("id", p.role_id).maybeSingle() : await q.eq("key", p.role ?? "").maybeSingle();
+  if (!data) throw new Fail("invalid_role");
+  return data as RoleRow;
+}
+
+// Nobody can hand out more than they hold. Platform admins are exempt (support work, always audited).
+function assertGrantable(me: Me, r: RoleRow) {
+  if (me.isPlatform) return;
+  const mine = me.member?.role_row; if (!mine) throw new Fail("forbidden", 403);
+  const tooMuch = !r.permissions.every((p) => mine.permissions.includes(p))
+    || (CASE_RANK[r.case_scope] ?? 0) > (CASE_RANK[mine.case_scope] ?? 0)
+    || (r.permissions.includes("case.status") && (STATUS_RANK[r.status_scope] ?? 0) > (STATUS_RANK[mine.status_scope] ?? 0));
+  if (tooMuch) throw new Fail("role_too_powerful", 403);
+}
+
+async function checkDepartment(tenant_id: string, department_id: string | null) {
+  if (!department_id) return;
+  const { data: d } = await svc.from("departments").select("id").eq("id", department_id).eq("tenant_id", tenant_id).maybeSingle();
+  if (!d) throw new Fail("department_not_found");
+}
+
+// How many other active people can still change settings. Never let this reach zero.
+async function otherAdmins(tenant_id: string, excludeUser?: string, excludeRole?: string) {
+  const { data: rs } = await svc.from("roles").select("id").eq("tenant_id", tenant_id).contains("permissions", ["settings.manage"]);
+  const ids = (rs ?? []).map((r) => r.id); if (!ids.length) return 0;
+  let q = svc.from("members").select("user_id", { count: "exact", head: true }).eq("tenant_id", tenant_id).eq("active", true).in("role_id", ids);
+  if (excludeUser) q = q.neq("user_id", excludeUser);
+  if (excludeRole) q = q.neq("role_id", excludeRole);
+  const { count } = await q; return count ?? 0;
+}
+
+function cleanPerms(input: unknown): string[] {
+  const list = Array.isArray(input) ? input.map(String) : [];
+  if (list.some((p) => !PERMS.includes(p))) throw new Fail("invalid_permission");
+  const set = new Set(list);
+  if (set.has("receives_cases")) set.add("assignable");
+  return [...set];
 }
 
 async function newKey(tenant_id: string, label = "Voice agent") {
@@ -41,17 +91,16 @@ async function makeUser(email: string, full_name: string, password: string) {
   return data.user.id;
 }
 
-async function addMember(tenant_id: string, p: { email: string; full_name: string; role: string; department_id?: string | null; phone?: string }, password: string, mustChange: boolean) {
-  if (!ROLES.includes(p.role)) throw new Fail("invalid_role");
+async function addMember(tenant_id: string, p: { email: string; full_name: string; role?: string; role_id?: string; department_id?: string | null; phone?: string }, password: string, mustChange: boolean, check?: (r: RoleRow) => void) {
   if (!validEmail(p.email)) throw new Fail("invalid_email");
   if (!p.full_name) throw new Fail("name_required");
-  if (p.role === "officer") {
-    if (!p.department_id) throw new Fail("department_required");
-    const { data: d } = await svc.from("departments").select("id").eq("id", p.department_id).eq("tenant_id", tenant_id).maybeSingle();
-    if (!d) throw new Fail("department_not_found");
-  }
+  const role = await getRole(tenant_id, p);
+  check?.(role);
+  const dep = needsDept(role) ? (p.department_id || null) : null;
+  if (needsDept(role) && !dep) throw new Fail("department_required");
+  await checkDepartment(tenant_id, dep);
   const uid = await makeUser(p.email, p.full_name, password);
-  const { error } = await svc.from("members").insert({ user_id: uid, tenant_id, role: p.role, department_id: p.role === "officer" ? p.department_id : null, full_name: p.full_name, phone: p.phone || null, must_change_password: mustChange });
+  const { error } = await svc.from("members").insert({ user_id: uid, tenant_id, role: role.legacy_key, role_id: role.id, department_id: dep, full_name: p.full_name, phone: p.phone || null, must_change_password: mustChange });
   if (error) { await svc.auth.admin.deleteUser(uid); throw new Fail(error.message, 500); }
   return uid;
 }
@@ -102,7 +151,7 @@ Deno.serve(async (req) => {
 
     const me = await whoami(req);
     if (!me) throw new Fail("unauthorized", 401);
-    const tenantOf = (): string => { if (me.isPlatform) return s(body.tenant_id, 60); if (me.member?.active && me.member.role === "tenant_admin") return me.member.tenant_id; throw new Fail("forbidden", 403); };
+    const tenantOf = (perm: string): string => { if (me.isPlatform) return s(body.tenant_id, 60); if (me.member?.active && can(me, perm)) return me.member.tenant_id; throw new Fail("forbidden", 403); };
     const needPlatform = () => { if (!me.isPlatform) throw new Fail("forbidden", 403); };
 
     switch (action) {
@@ -166,27 +215,34 @@ Deno.serve(async (req) => {
       }
 
       case "create_member": {
-        const tenant_id = tenantOf(); if (!tenant_id) throw new Fail("tenant_required");
+        const tenant_id = tenantOf("team.manage"); if (!tenant_id) throw new Fail("tenant_required");
         const pw = tempPassword(); const email = s(body.email).toLowerCase();
-        const uid = await addMember(tenant_id, { email, full_name: s(body.full_name, 100), role: s(body.role, 20), department_id: s(body.department_id, 60) || null, phone: s(body.phone, 20) }, pw, true);
-        await audit(tenant_id, me, "member_created", email, { role: body.role });
+        const uid = await addMember(tenant_id, { email, full_name: s(body.full_name, 100), role: s(body.role, 20) || undefined, role_id: s(body.role_id, 60) || undefined, department_id: s(body.department_id, 60) || null, phone: s(body.phone, 20) }, pw, true, (r) => assertGrantable(me, r));
+        await audit(tenant_id, me, "member_created", email, { role: body.role ?? body.role_id });
         return json({ ok: true, user_id: uid, email, temp_password: pw });
       }
 
       case "update_member": {
-        const tenant_id = tenantOf(); const uid = s(body.user_id, 60);
-        const { data: m } = await svc.from("members").select("*").eq("user_id", uid).maybeSingle();
+        const tenant_id = tenantOf("team.manage"); const uid = s(body.user_id, 60);
+        const { data: m } = await svc.from("members").select("*, role_row:roles(*)").eq("user_id", uid).maybeSingle();
         if (!m || (tenant_id && m.tenant_id !== tenant_id)) throw new Fail("not_found", 404);
-        if (uid === me.uid && (body.active === false || (body.role && body.role !== m.role))) throw new Fail("cannot_change_self");
+        const target = m as Member & { role_row: RoleRow };
+        assertGrantable(me, target.role_row);
+        const wantsRole = body.role !== undefined || body.role_id !== undefined;
+        const newRole = wantsRole ? await getRole(m.tenant_id, { role_id: s(body.role_id, 60) || undefined, role: s(body.role, 20) || undefined }) : target.role_row;
+        if (wantsRole) assertGrantable(me, newRole);
+        if (uid === me.uid && (body.active === false || newRole.id !== target.role_row.id)) throw new Fail("cannot_change_self");
+        const losesAdmin = target.role_row.permissions.includes("settings.manage") && target.active && (!newRole.permissions.includes("settings.manage") || body.active === false);
+        if (losesAdmin && (await otherAdmins(m.tenant_id, uid)) === 0) throw new Fail("last_admin");
         const patch: Record<string, unknown> = {};
         if (body.full_name !== undefined) patch.full_name = s(body.full_name, 100) || m.full_name;
         if (body.phone !== undefined) patch.phone = s(body.phone, 20) || null;
-        if (body.role !== undefined) { if (!ROLES.includes(body.role)) throw new Fail("invalid_role"); patch.role = body.role; }
-        const role = (patch.role as string) ?? m.role;
-        if (body.department_id !== undefined || patch.role) {
+        if (wantsRole) patch.role_id = newRole.id;
+        if (body.department_id !== undefined || wantsRole) {
           const dep = body.department_id !== undefined ? (s(body.department_id, 60) || null) : m.department_id;
-          if (role === "officer" && !dep) throw new Fail("department_required");
-          patch.department_id = role === "officer" ? dep : null;
+          if (needsDept(newRole) && !dep) throw new Fail("department_required");
+          await checkDepartment(m.tenant_id, needsDept(newRole) ? dep : null);
+          patch.department_id = needsDept(newRole) ? dep : null;
         }
         if (body.active !== undefined) {
           patch.active = body.active === true;
@@ -194,14 +250,63 @@ Deno.serve(async (req) => {
         }
         const { error } = await svc.from("members").update(patch).eq("user_id", uid);
         if (error) throw new Fail(error.message);
-        await audit(m.tenant_id, me, "member_updated", m.full_name, patch);
+        await audit(m.tenant_id, me, "member_updated", m.full_name, { ...patch, from_role: target.role_row.name_en, to_role: newRole.name_en });
+        return json({ ok: true });
+      }
+
+      case "create_role": case "update_role": {
+        const tenant_id = tenantOf("roles.manage"); if (!tenant_id) throw new Fail("tenant_required");
+        const nameHi = s(body.name_hi, 60); const nameEn = s(body.name_en, 60) || nameHi;
+        if (!nameHi && !nameEn) throw new Fail("name_required");
+        const caseScope = s(body.case_scope, 20) || "all"; const statusScope = s(body.status_scope, 10) || "any";
+        if (!(caseScope in CASE_RANK)) throw new Fail("invalid_scope");
+        if (!(statusScope in STATUS_RANK)) throw new Fail("invalid_scope");
+        const permissions = cleanPerms(body.permissions);
+        const next = { name_hi: nameHi || nameEn, name_en: nameEn, case_scope: caseScope, status_scope: statusScope, permissions };
+        const probe = { ...next, id: "", tenant_id, key: null, is_preset: false, legacy_key: "viewer" } as RoleRow;
+        if (action === "create_role") {
+          assertGrantable(me, probe);
+          const { data: r, error } = await svc.from("roles").insert({ tenant_id, ...next, is_preset: false, legacy_key: "viewer", created_by: me.uid }).select().single();
+          if (error) throw new Fail(error.code === "23505" ? "role_name_taken" : error.message);
+          await audit(tenant_id, me, "role_created", next.name_en, next);
+          return json({ ok: true, role: r });
+        }
+        const { data: cur } = await svc.from("roles").select("*").eq("id", s(body.role_id, 60)).eq("tenant_id", tenant_id).maybeSingle();
+        if (!cur) throw new Fail("not_found", 404);
+        if (cur.is_preset) throw new Fail("preset_locked");
+        assertGrantable(me, cur as RoleRow); assertGrantable(me, probe);
+        if (cur.permissions.includes("settings.manage") && !permissions.includes("settings.manage") && (await otherAdmins(tenant_id, undefined, cur.id)) === 0) throw new Fail("last_admin");
+        if (needsDept(probe)) {
+          const { count } = await svc.from("members").select("user_id", { count: "exact", head: true }).eq("role_id", cur.id).is("department_id", null);
+          if ((count ?? 0) > 0) throw new Fail("members_need_department");
+        }
+        const { error } = await svc.from("roles").update({ ...next, updated_at: new Date().toISOString() }).eq("id", cur.id);
+        if (error) throw new Fail(error.code === "23505" ? "role_name_taken" : error.message);
+        await audit(tenant_id, me, "role_updated", cur.name_en, { from: cur.permissions, to: permissions, case_scope: caseScope, status_scope: statusScope });
+        return json({ ok: true });
+      }
+
+      case "delete_role": {
+        const tenant_id = tenantOf("roles.manage"); if (!tenant_id) throw new Fail("tenant_required");
+        const { data: cur } = await svc.from("roles").select("*").eq("id", s(body.role_id, 60)).eq("tenant_id", tenant_id).maybeSingle();
+        if (!cur) throw new Fail("not_found", 404);
+        if (cur.is_preset) throw new Fail("preset_locked");
+        assertGrantable(me, cur as RoleRow);
+        const { count } = await svc.from("members").select("user_id", { count: "exact", head: true }).eq("role_id", cur.id);
+        if ((count ?? 0) > 0) throw new Fail("role_in_use");
+        const { error } = await svc.from("roles").delete().eq("id", cur.id); if (error) throw new Fail(error.message);
+        await audit(tenant_id, me, "role_deleted", cur.name_en);
         return json({ ok: true });
       }
 
       case "reset_password": {
-        const tenant_id = tenantOf(); const uid = s(body.user_id, 60);
-        const { data: m } = await svc.from("members").select("*").eq("user_id", uid).maybeSingle();
+        const tenant_id = tenantOf("team.manage"); const uid = s(body.user_id, 60);
+        const { data: m } = await svc.from("members").select("*, role_row:roles(*)").eq("user_id", uid).maybeSingle();
         if (!m || (tenant_id && m.tenant_id !== tenant_id)) throw new Fail("not_found", 404);
+        const targetRole = (m as Member & { role_row: RoleRow }).role_row;
+        assertGrantable(me, targetRole);
+        // Platform staff may only recover a panchayat admin account, never read their way into other staff accounts.
+        if (me.isPlatform && !targetRole.permissions.includes("settings.manage")) throw new Fail("platform_can_reset_admins_only", 403);
         const pw = tempPassword();
         const { error } = await svc.auth.admin.updateUserById(uid, { password: pw }); if (error) throw new Fail(error.message);
         await svc.from("members").update({ must_change_password: true }).eq("user_id", uid);
@@ -210,7 +315,7 @@ Deno.serve(async (req) => {
       }
 
       case "rotate_api_key": {
-        const tenant_id = tenantOf(); if (!tenant_id) throw new Fail("tenant_required");
+        const tenant_id = tenantOf("settings.manage"); if (!tenant_id) throw new Fail("tenant_required");
         await svc.from("api_keys").update({ revoked_at: new Date().toISOString() }).eq("tenant_id", tenant_id).is("revoked_at", null);
         const key = await newKey(tenant_id);
         await audit(tenant_id, me, "api_key_rotated", null);
