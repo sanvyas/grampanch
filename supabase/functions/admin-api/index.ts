@@ -48,7 +48,8 @@ async function getRole(tenant_id: string, p: { role_id?: string; role?: string }
 function assertGrantable(me: Me, r: RoleRow) {
   if (me.isPlatform) return;
   const mine = me.member?.role_row; if (!mine) throw new Fail("forbidden", 403);
-  const tooMuch = !r.permissions.every((p) => mine.permissions.includes(p))
+  // receives_cases only says "route new cases to this person". It gives no authority, so it is not limited.
+  const tooMuch = !r.permissions.every((p) => p === "receives_cases" || mine.permissions.includes(p))
     || (CASE_RANK[r.case_scope] ?? 0) > (CASE_RANK[mine.case_scope] ?? 0)
     || (r.permissions.includes("case.status") && (STATUS_RANK[r.status_scope] ?? 0) > (STATUS_RANK[mine.status_scope] ?? 0));
   if (tooMuch) throw new Fail("role_too_powerful", 403);
