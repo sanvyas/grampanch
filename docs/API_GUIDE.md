@@ -24,7 +24,7 @@ There is no separate admin site. The same web app has a **Platform** section tha
 |---|---|
 | Web app (everyone signs in here) | https://samadhan-desk.netlify.app |
 | Platform admin sign-in | the same page, with the platform admin account |
-| Panchayats: create, suspend, rotate API key, see each one's admin | Platform > Panchayats |
+| Panchayats: create, suspend, reset demo data | Platform > Panchayats |
 | Usage and cost per panchayat (calls, minutes, rental, GST) | Platform > Usage and Panchayats |
 | System health (database, sign-in, API, scheduler) | Platform > Health |
 | Rates (per-minute, per-pulse, rental, GST) and the optional AI switch | Platform > Settings |
@@ -118,7 +118,7 @@ Takes about 15 minutes. Nothing is deployed.
 
 ## 5. Rotating or revoking a key
 
-Platform > Panchayats > the panchayat > Rotate API key. The old key stops working at once. Paste the new key into every Sarvam tool of that panchayat. Do this if the key was pasted anywhere public, or when staff who knew it leave.
+The panchayat's own admin does this: sign in, Settings, API key, Rotate. The old key stops working at once. Paste the new key into every Sarvam tool of that panchayat. Do this if the key was pasted anywhere public, or when staff who knew it leave.
 
 ## 6. Quick test from a terminal
 
