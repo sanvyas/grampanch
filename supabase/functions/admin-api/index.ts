@@ -1,0 +1,229 @@
+import { createClient } from "jsr:@supabase/supabase-js@2";
+
+const url = Deno.env.get("SUPABASE_URL")!;
+const svc = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+const H = { "content-type": "application/json; charset=utf-8", "access-control-allow-origin": "*", "access-control-allow-headers": "authorization, x-client-info, apikey, content-type", "access-control-allow-methods": "POST, OPTIONS" };
+const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: H });
+class Fail extends Error { status: number; constructor(m: string, s = 400) { super(m); this.status = s; } }
+
+const ROLES = ["tenant_admin", "supervisor", "officer", "viewer"];
+const tempPassword = () => { const a = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789"; return Array.from(crypto.getRandomValues(new Uint8Array(10)), (x) => a[x % a.length]).join(""); };
+async function sha256Hex(s: string) { const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)); return Array.from(new Uint8Array(b), (x) => x.toString(16).padStart(2, "0")).join(""); }
+const b64url = (u: Uint8Array) => btoa(String.fromCharCode(...u)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const s = (v: unknown, max = 200) => { const t = String(v ?? "").trim(); return t ? t.slice(0, max) : ""; };
+const validEmail = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
+
+async function audit(tenant_id: string | null, actor: { uid: string; email?: string } | null, action: string, target: string | null, meta: Record<string, unknown> = {}) {
+  await svc.from("audit_log").insert({ tenant_id, actor_id: actor?.uid ?? null, actor_label: actor?.email ?? "system", action, target, meta });
+}
+
+async function whoami(req: Request) {
+  const token = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "").trim();
+  if (!token) return null;
+  const { data, error } = await svc.auth.getUser(token);
+  if (error || !data.user) return null;
+  const uid = data.user.id;
+  const { data: pa } = await svc.from("platform_admins").select("user_id").eq("user_id", uid).maybeSingle();
+  const { data: m } = await svc.from("members").select("*").eq("user_id", uid).maybeSingle();
+  return { uid, email: data.user.email ?? undefined, isPlatform: !!pa, member: m as null | { tenant_id: string; role: string; active: boolean } };
+}
+
+async function newKey(tenant_id: string, label = "Voice agent") {
+  const raw = "sd_live_" + b64url(crypto.getRandomValues(new Uint8Array(24)));
+  const { error } = await svc.from("api_keys").insert({ tenant_id, label, prefix: raw.slice(0, 14), key_hash: await sha256Hex(raw) });
+  if (error) throw new Fail(error.message, 500);
+  return raw;
+}
+
+async function makeUser(email: string, full_name: string, password: string) {
+  const { data, error } = await svc.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { full_name } });
+  if (error || !data.user) throw new Fail(error?.message?.includes("already") ? "email_exists" : (error?.message ?? "user_create_failed"), 400);
+  return data.user.id;
+}
+
+async function addMember(tenant_id: string, p: { email: string; full_name: string; role: string; department_id?: string | null; phone?: string }, password: string, mustChange: boolean) {
+  if (!ROLES.includes(p.role)) throw new Fail("invalid_role");
+  if (!validEmail(p.email)) throw new Fail("invalid_email");
+  if (!p.full_name) throw new Fail("name_required");
+  if (p.role === "officer") {
+    if (!p.department_id) throw new Fail("department_required");
+    const { data: d } = await svc.from("departments").select("id").eq("id", p.department_id).eq("tenant_id", tenant_id).maybeSingle();
+    if (!d) throw new Fail("department_not_found");
+  }
+  const uid = await makeUser(p.email, p.full_name, password);
+  const { error } = await svc.from("members").insert({ user_id: uid, tenant_id, role: p.role, department_id: p.role === "officer" ? p.department_id : null, full_name: p.full_name, phone: p.phone || null, must_change_password: mustChange });
+  if (error) { await svc.auth.admin.deleteUser(uid); throw new Fail(error.message, 500); }
+  return uid;
+}
+
+async function timed(name: string, fn: () => Promise<{ status: "ok" | "warn" | "fail"; detail?: string }>) {
+  const t = Date.now();
+  try { const r = await fn(); return { check_name: name, status: r.status, latency_ms: Date.now() - t, detail: r.detail ?? null }; }
+  catch (e) { return { check_name: name, status: "fail" as const, latency_ms: Date.now() - t, detail: String((e as Error).message ?? e).slice(0, 200) }; }
+}
+
+async function runHealth() {
+  const checks = await Promise.all([
+    timed("database", async () => { const { error } = await svc.from("tenants").select("id", { count: "exact", head: true }); return error ? { status: "fail", detail: error.message } : { status: "ok" }; }),
+    timed("auth", async () => { const { error } = await svc.auth.admin.listUsers({ page: 1, perPage: 1 }); return error ? { status: "fail", detail: error.message } : { status: "ok" }; }),
+    timed("storage", async () => { const { error } = await svc.storage.from("proofs").list("", { limit: 1 }); return error ? { status: "fail", detail: error.message } : { status: "ok" }; }),
+    timed("agent_api", async () => { const r = await fetch(`${url}/functions/v1/agent-api/health`); return r.ok ? { status: "ok" } : { status: "fail", detail: `HTTP ${r.status}` }; }),
+    timed("scheduler", async () => {
+      const { data } = await svc.from("job_runs").select("last_run_at").eq("job", "escalations").maybeSingle();
+      if (!data) return { status: "warn", detail: "Escalation job has not run yet" };
+      const mins = (Date.now() - new Date(data.last_run_at).getTime()) / 60000;
+      return mins < 30 ? { status: "ok", detail: `Last run ${Math.round(mins)} min ago` } : mins < 120 ? { status: "warn", detail: `Last run ${Math.round(mins)} min ago` } : { status: "fail", detail: `Last run ${Math.round(mins / 60)} h ago` };
+    }),
+    timed("unassigned_backlog", async () => {
+      const { count } = await svc.from("cases").select("id", { count: "exact", head: true }).eq("status", "new").lt("created_at", new Date(Date.now() - 86400000).toISOString());
+      const n = count ?? 0; return n === 0 ? { status: "ok", detail: "No case waiting over 24 hours" } : { status: "warn", detail: `${n} case(s) unassigned for over 24 hours` };
+    }),
+  ]);
+  await svc.from("health_checks").insert(checks);
+  return checks;
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: H });
+  try {
+    if (req.method !== "POST") throw new Fail("method_not_allowed", 405);
+    const body = await req.json().catch(() => { throw new Fail("invalid_json"); });
+    const action = s(body.action, 40);
+
+    if (action === "bootstrap") {
+      const { count } = await svc.from("platform_admins").select("user_id", { count: "exact", head: true });
+      if ((count ?? 0) > 0) throw new Fail("already_initialised", 403);
+      const email = s(body.email).toLowerCase(); if (!validEmail(email)) throw new Fail("invalid_email");
+      const pw = tempPassword(); const uid = await makeUser(email, s(body.full_name) || "Platform admin", pw);
+      await svc.from("platform_admins").insert({ user_id: uid, full_name: s(body.full_name) || "Platform admin" });
+      await audit(null, { uid, email }, "platform_bootstrapped", email);
+      return json({ ok: true, email, temp_password: pw });
+    }
+
+    const me = await whoami(req);
+    if (!me) throw new Fail("unauthorized", 401);
+    const tenantOf = (): string => { if (me.isPlatform) return s(body.tenant_id, 60); if (me.member?.active && me.member.role === "tenant_admin") return me.member.tenant_id; throw new Fail("forbidden", 403); };
+    const needPlatform = () => { if (!me.isPlatform) throw new Fail("forbidden", 403); };
+
+    switch (action) {
+      case "create_platform_admin": {
+        needPlatform();
+        const email = s(body.email).toLowerCase(); if (!validEmail(email)) throw new Fail("invalid_email");
+        const pw = tempPassword(); const uid = await makeUser(email, s(body.full_name) || "Platform admin", pw);
+        await svc.from("platform_admins").insert({ user_id: uid, full_name: s(body.full_name) || "Platform admin" });
+        await audit(null, me, "platform_admin_created", email);
+        return json({ ok: true, email, temp_password: pw });
+      }
+
+      case "provision_tenant": {
+        needPlatform();
+        const slug = s(body.slug, 40).toLowerCase();
+        const name = s(body.name, 120); const email = s(body.admin_email).toLowerCase();
+        if (!/^[a-z0-9-]{3,40}$/.test(slug)) throw new Fail("invalid_slug");
+        if (!name) throw new Fail("name_required");
+        if (!validEmail(email)) throw new Fail("invalid_email");
+        const { data: t, error: te } = await svc.from("tenants").insert({
+          slug, name, name_hi: s(body.name_hi, 120) || null, state: s(body.state, 60) || null, district: s(body.district, 60) || null, block: s(body.block, 60) || null,
+          is_demo: body.demo === true,
+          settings: { agent_name: s(body.agent_name, 40) || "सहायक", default_language: "hi", office_hours: s(body.office_hours, 120) || "", helpline: "", panchayat_phone: "" },
+        }).select().single();
+        if (te || !t) throw new Fail(te?.code === "23505" ? "slug_taken" : (te?.message ?? "create_failed"), 400);
+        try {
+          const { error: se } = await svc.rpc("svc_seed_defaults", { p_tenant: t.id }); if (se) throw new Fail(se.message, 500);
+          const apiKey = await newKey(t.id);
+          const pw = tempPassword();
+          await addMember(t.id, { email, full_name: s(body.admin_name, 100) || "Panchayat admin", role: "tenant_admin" }, pw, true);
+          const out: Record<string, unknown> = { ok: true, tenant: { id: t.id, slug, name }, admin: { email, temp_password: pw }, api_key: apiKey };
+          if (body.demo === true && body.with_demo_data !== false) {
+            const demoPw = "Samadhan@2026";
+            const { data: deps } = await svc.from("departments").select("id,code").eq("tenant_id", t.id);
+            const d = (c: string) => deps?.find((x) => x.code === c)?.id;
+            const people = [
+              { e: "gvo", n: "रमेश मेघवाल (ग्राम विकास अधिकारी)", r: "supervisor" },
+              { e: "sarpanch", n: "श्रीमती कमला देवी (सरपंच)", r: "viewer" },
+              { e: "electrician", n: "भगवती लाल (बिजली मिस्त्री)", r: "officer", dep: d("electricity") },
+              { e: "water", n: "कालू राम (जल सहायक)", r: "officer", dep: d("water") },
+              { e: "roads", n: "मनोहर गरासिया (सड़क और नाली)", r: "officer", dep: d("roads") },
+              { e: "sanitation", n: "सोहन भील (सफाई प्रभारी)", r: "officer", dep: d("sanitation") },
+              { e: "welfare", n: "पुष्पा देवी (कल्याण सहायक)", r: "officer", dep: d("welfare") },
+              { e: "rozgar", n: "गोपाल डामोर (रोज़गार सहायक)", r: "officer", dep: d("rozgar") },
+              { e: "health", n: "सुनीता कटारा (स्वास्थ्य और शिक्षा)", r: "officer", dep: d("health_edu") },
+            ];
+            const domain = `${slug}.demo`; const created: string[] = [];
+            for (const p of people) { await addMember(t.id, { email: `${p.e}@${domain}`, full_name: p.n, role: p.r, department_id: p.dep ?? null }, demoPw, false); created.push(`${p.e}@${domain}`); }
+            await svc.from("members").update({ must_change_password: false }).eq("tenant_id", t.id);
+            const { data: n, error: de } = await svc.rpc("svc_seed_demo_cases", { p_tenant: t.id }); if (de) throw new Fail(de.message, 500);
+            out.demo = { password: demoPw, users: created, cases: n };
+          }
+          await audit(t.id, me, "tenant_provisioned", name, { slug, demo: body.demo === true });
+          return json(out);
+        } catch (e) {
+          await svc.from("tenants").delete().eq("id", t.id);
+          const { data: ms } = await svc.auth.admin.listUsers({ page: 1, perPage: 200 });
+          for (const u of ms?.users ?? []) { if (u.email?.endsWith(`@${slug}.demo`) || u.email === email) { const { data: still } = await svc.from("members").select("user_id").eq("user_id", u.id).maybeSingle(); if (!still) await svc.auth.admin.deleteUser(u.id); } }
+          throw e;
+        }
+      }
+
+      case "create_member": {
+        const tenant_id = tenantOf(); if (!tenant_id) throw new Fail("tenant_required");
+        const pw = tempPassword(); const email = s(body.email).toLowerCase();
+        const uid = await addMember(tenant_id, { email, full_name: s(body.full_name, 100), role: s(body.role, 20), department_id: s(body.department_id, 60) || null, phone: s(body.phone, 20) }, pw, true);
+        await audit(tenant_id, me, "member_created", email, { role: body.role });
+        return json({ ok: true, user_id: uid, email, temp_password: pw });
+      }
+
+      case "update_member": {
+        const tenant_id = tenantOf(); const uid = s(body.user_id, 60);
+        const { data: m } = await svc.from("members").select("*").eq("user_id", uid).maybeSingle();
+        if (!m || (tenant_id && m.tenant_id !== tenant_id)) throw new Fail("not_found", 404);
+        if (uid === me.uid && (body.active === false || (body.role && body.role !== m.role))) throw new Fail("cannot_change_self");
+        const patch: Record<string, unknown> = {};
+        if (body.full_name !== undefined) patch.full_name = s(body.full_name, 100) || m.full_name;
+        if (body.phone !== undefined) patch.phone = s(body.phone, 20) || null;
+        if (body.role !== undefined) { if (!ROLES.includes(body.role)) throw new Fail("invalid_role"); patch.role = body.role; }
+        const role = (patch.role as string) ?? m.role;
+        if (body.department_id !== undefined || patch.role) {
+          const dep = body.department_id !== undefined ? (s(body.department_id, 60) || null) : m.department_id;
+          if (role === "officer" && !dep) throw new Fail("department_required");
+          patch.department_id = role === "officer" ? dep : null;
+        }
+        if (body.active !== undefined) {
+          patch.active = body.active === true;
+          await svc.auth.admin.updateUserById(uid, { ban_duration: body.active === true ? "none" : "876000h" });
+        }
+        const { error } = await svc.from("members").update(patch).eq("user_id", uid);
+        if (error) throw new Fail(error.message);
+        await audit(m.tenant_id, me, "member_updated", m.full_name, patch);
+        return json({ ok: true });
+      }
+
+      case "reset_password": {
+        const tenant_id = tenantOf(); const uid = s(body.user_id, 60);
+        const { data: m } = await svc.from("members").select("*").eq("user_id", uid).maybeSingle();
+        if (!m || (tenant_id && m.tenant_id !== tenant_id)) throw new Fail("not_found", 404);
+        const pw = tempPassword();
+        const { error } = await svc.auth.admin.updateUserById(uid, { password: pw }); if (error) throw new Fail(error.message);
+        await svc.from("members").update({ must_change_password: true }).eq("user_id", uid);
+        await audit(m.tenant_id, me, "password_reset", m.full_name);
+        return json({ ok: true, temp_password: pw });
+      }
+
+      case "rotate_api_key": {
+        const tenant_id = tenantOf(); if (!tenant_id) throw new Fail("tenant_required");
+        await svc.from("api_keys").update({ revoked_at: new Date().toISOString() }).eq("tenant_id", tenant_id).is("revoked_at", null);
+        const key = await newKey(tenant_id);
+        await audit(tenant_id, me, "api_key_rotated", null);
+        return json({ ok: true, api_key: key });
+      }
+
+      case "health_run": { needPlatform(); return json({ ok: true, checks: await runHealth() }); }
+
+      default: throw new Fail("unknown_action", 404);
+    }
+  } catch (e) {
+    if (e instanceof Fail) return json({ ok: false, error: e.message }, e.status);
+    console.error(e);
+    return json({ ok: false, error: "server_error" }, 500);
+  }
+});
