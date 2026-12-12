@@ -101,6 +101,12 @@ export const errText = (e: unknown) => {
     not_allowed: "आपके पास इसकी अनुमति नहीं है / You do not have permission", forbidden: "आपके पास इसकी अनुमति नहीं है / You do not have permission",
     email_exists: "यह ईमेल पहले से इस्तेमाल में है / This email is already in use", invalid_email: "ईमेल सही नहीं है / Email is not valid",
     department_required: "कर्मचारी के लिए विभाग चुनना ज़रूरी है / Staff need a department", slug_taken: "यह छोटा नाम पहले से लिया जा चुका है / This short name is taken",
+    role_too_powerful: "यह भूमिका आपसे ज़्यादा अधिकार वाली है / This role has more access than you have", last_admin: "कम से कम एक प्रशासक चालू रहना ज़रूरी है / At least one admin must stay active",
+    cannot_change_self: "आप अपनी भूमिका या खाता खुद नहीं बदल सकते / You cannot change your own role or account", role_in_use: "इस भूमिका में अभी लोग हैं / People still have this role",
+    preset_locked: "तैयार भूमिका बदली नहीं जा सकती / Built-in roles cannot be changed", role_name_taken: "इस नाम की भूमिका पहले से है / A role with this name already exists",
+    members_need_department: "इस भूमिका के कुछ लोगों का विभाग तय नहीं है / Some people in this role have no department", invalid_permission: "अनुमति सही नहीं है / Invalid permission",
+    platform_can_reset_admins_only: "प्लेटफ़ॉर्म सिर्फ़ पंचायत प्रशासक का पासवर्ड बदल सकता है / Platform can reset panchayat admins only", department_not_found: "विभाग नहीं मिला / Department not found",
+    invalid_role: "भूमिका सही नहीं है / Invalid role", invalid_scope: "दायरा सही नहीं है / Invalid scope", not_found: "नहीं मिला / Not found",
     invalid_slug: "छोटा नाम 3-40 अक्षर: a-z, 0-9, - / Short name: 3–40 chars, a-z 0-9 -", name_required: "नाम ज़रूरी है / Name is required",
   };
   return map[m] ?? m;

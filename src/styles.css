@@ -212,3 +212,15 @@ pre.code { white-space: pre-wrap; margin: .4rem 0; overflow-x: auto; }
 
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 @media print { .top, .tabbar, .side, .act-row { display: none !important; } }
+
+/* roles and team editing */
+.role-grid { align-items: start; display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 1rem; }
+.role-grid > .panel { margin: 0; }
+.role-card h2 { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+.role-card .tag { display: inline-flex; align-items: center; gap: .25rem; }
+fieldset.f { border: 1px solid var(--line); border-radius: var(--r); padding: .6rem .9rem .3rem; margin: 0 0 1rem; }
+fieldset.f legend { font-weight: 600; padding: 0 .3rem; }
+fieldset.f .indent { margin-left: 2rem; border-left: 2px solid var(--line); padding-left: .8rem; }
+.note-warn, .note-info { padding: .7rem .9rem; border-radius: var(--r); font-size: .95rem; margin: 0 0 1rem; }
+.note-warn { background: var(--wash); border: 1px solid var(--line); border-left: 4px solid #B7791F; }
+.note-info { background: var(--wash); border: 1px solid var(--line); }

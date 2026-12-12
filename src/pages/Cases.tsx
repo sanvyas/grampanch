@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, FormEvent } from "re
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Camera, Phone, MapPin, Eye } from "lucide-react";
 import { sb, CASE_COLS, CaseRow, Status, isOpen, isOverdue } from "../lib/supabase";
-import { useAuth, canAssign, canWrite } from "../lib/auth";
+import { useAuth } from "../lib/auth";
 import { useT, fmtDateTime, ago } from "../lib/i18n";
 import { Spinner, Empty, ErrorBox, StatusBand, StatusChip, PriorityMark, DueMark, useToast, errText, Modal } from "../components/ui";
 
@@ -62,7 +62,7 @@ export function CaseList({ mine }: { mine?: boolean }) {
       <div className="page-head"><h1>{mine ? t("nav_mine") : t("nav_all")}</h1></div>
       <div className="filters">
         <input className="grow" type="search" placeholder={t("search")} aria-label={t("search")} value={q} onChange={(e) => setQ(e.target.value)} />
-        {!mine && refs.depts.length > 1 && me?.member?.role !== "officer" && (
+        {!mine && refs.depts.length > 1 && me?.member?.case_scope === "all" && (
           <select aria-label={t("department")} value={dept} onChange={(e) => setParam("dept", e.target.value)}>
             <option value="">{t("department")}: {t("all")}</option>
             {refs.depts.map((d) => <option key={d.id} value={d.id}>{nm.dept(d.id)}</option>)}
@@ -102,12 +102,11 @@ interface Att { id: string; storage_path: string; caption: string | null; upload
 
 export function CaseDetail() {
   const { id } = useParams(); const nav = useNavigate();
-  const { t, lang } = useT(); const { me, refs } = useAuth(); const nm = useNames(); const toast = useToast();
+  const { t, lang } = useT(); const { me, refs, can } = useAuth(); const nm = useNames(); const toast = useToast();
   const [c, setC] = useState<CaseRow | null>(null); const [evs, setEvs] = useState<Ev[]>([]); const [atts, setAtts] = useState<Att[]>([]);
   const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
   const [note, setNote] = useState(""); const [phone, setPhone] = useState(""); const [modal, setModal] = useState<"" | "resolve" | "assign" | "close" | "reopen">("");
   const fileRef = useRef<HTMLInputElement>(null);
-  const role = me?.member?.role;
 
   const load = useCallback(async () => {
     if (!id) return;
@@ -150,7 +149,8 @@ export function CaseDetail() {
 
   if (err) return <><Link to="/cases">← {t("back")}</Link><div style={{ height: 12 }} /><ErrorBox msg={err} onRetry={load} /></>;
   if (!c) return <Spinner />;
-  const mineCase = c.assignee_id === me?.user_id; const write = canWrite(role);
+  const mineCase = c.assignee_id === me?.user_id; const write = can("case.comment");
+  const mayWork = can("case.status") && (mineCase || me?.member?.status_scope === "any");
   const open = isOpen(c.status);
   const evLabel = (e: Ev) => {
     const s = (v: string | null) => (v && ["new", "assigned", "in_progress", "resolved", "closed"].includes(v) ? t(`s_${v}`) : v ?? "");
@@ -185,11 +185,11 @@ export function CaseDetail() {
             {c.resolution_note && <p><strong>{t("s_resolved")}:</strong> {c.resolution_note}</p>}
             {write && (
               <div className="act-row">
-                {c.status === "assigned" && (mineCase || canAssign(role)) && <button className="btn" disabled={busy} onClick={() => setStatus("in_progress")}>{t("start_work")}</button>}
-                {open && (mineCase || canAssign(role)) && <button className="btn" disabled={busy} onClick={() => setModal("resolve")}>{t("mark_resolved")}</button>}
-                {c.status === "resolved" && canAssign(role) && <button className="btn" disabled={busy} onClick={() => setModal("close")}>{t("close_case")}</button>}
-                {(c.status === "resolved" || c.status === "closed") && canAssign(role) && <button className="btn ghost" disabled={busy} onClick={() => setModal("reopen")}>{t("reopen")}</button>}
-                {canAssign(role) && open && <button className="btn ghost" disabled={busy} onClick={() => setModal("assign")}>{t("reassign")}</button>}
+                {c.status === "assigned" && mayWork && <button className="btn" disabled={busy} onClick={() => setStatus("in_progress")}>{t("start_work")}</button>}
+                {open && mayWork && <button className="btn" disabled={busy} onClick={() => setModal("resolve")}>{t("mark_resolved")}</button>}
+                {c.status === "resolved" && can("case.reopen_close") && <button className="btn" disabled={busy} onClick={() => setModal("close")}>{t("close_case")}</button>}
+                {(c.status === "resolved" || c.status === "closed") && can("case.reopen_close") && <button className="btn ghost" disabled={busy} onClick={() => setModal("reopen")}>{t("reopen")}</button>}
+                {can("case.assign") && open && <button className="btn ghost" disabled={busy} onClick={() => setModal("assign")}>{t("reassign")}</button>}
               </div>
             )}
           </section>
@@ -248,7 +248,7 @@ export function CaseDetail() {
               <dt>{lang === "hi" ? "नाम" : "Name"}</dt><dd>{c.reporter_name || "—"}</dd>
               <dt>{t("phone")}</dt><dd>{phone || c.reporter_phone_masked || "—"}</dd>
             </dl>
-            {canAssign(role) && !phone && c.reporter_phone_masked && <div className="act-row"><button className="btn ghost sm" onClick={revealPhone}><Eye size={16} />{t("show_phone")}</button></div>}
+            {can("case.phone") && !phone && c.reporter_phone_masked && <div className="act-row"><button className="btn ghost sm" onClick={revealPhone}><Eye size={16} />{t("show_phone")}</button></div>}
             {phone && <div className="act-row"><a className="btn sm" href={`tel:${phone}`}><Phone size={16} />{t("call")}</a></div>}
           </section>
         </aside>
@@ -274,8 +274,9 @@ function NoteModal({ title, label, required, onClose, onOk }: { title: string; l
 }
 function AssignModal({ c, onClose, onOk }: { c: CaseRow; onClose: () => void; onOk: (dep: string, person: string, note: string) => void }) {
   const { t } = useT(); const { refs } = useAuth(); const nm = useNames();
+  const assignable = (rid: string) => !!refs.roles.find((r) => r.id === rid)?.permissions.includes("assignable");
   const [dep, setDep] = useState(c.department_id ?? ""); const [person, setPerson] = useState(c.assignee_id ?? ""); const [n, setN] = useState("");
-  const people = refs.people.filter((p) => p.active && p.role === "officer" && (!dep || p.department_id === dep));
+  const people = refs.people.filter((p) => p.active && assignable(p.role_id) && (!dep || p.department_id === dep));
   return (
     <Modal title={t("reassign")} onClose={onClose}>
       <label className="f"><span>{t("department")}</span><select value={dep} onChange={(e) => { setDep(e.target.value); setPerson(""); }}><option value="">{t("choose_dept")}</option>{refs.depts.map((d) => <option key={d.id} value={d.id}>{nm.dept(d.id)}</option>)}</select></label>

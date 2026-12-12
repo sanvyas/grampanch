@@ -24,6 +24,10 @@ export async function adminApi<T = any>(action: string, body: Record<string, unk
 }
 
 export type Role = "tenant_admin" | "supervisor" | "officer" | "viewer";
+export type CaseScope = "all" | "department" | "assigned";
+export type StatusScope = "any" | "own";
+export interface RoleDef { id: string; key: string | null; name_en: string; name_hi: string; is_preset: boolean; legacy_key: Role; case_scope: CaseScope; status_scope: StatusScope; permissions: string[] }
+export const PERMS = ["case.create", "case.comment", "case.status", "case.reopen_close", "case.assign", "case.phone", "assignable", "receives_cases", "dashboard.view", "team.manage", "roles.manage", "settings.manage"] as const;
 export type Status = "new" | "assigned" | "in_progress" | "resolved" | "closed";
 export const STATUSES: Status[] = ["new", "assigned", "in_progress", "resolved", "closed"];
 
@@ -31,7 +35,8 @@ export interface Me {
   user_id: string;
   is_platform_admin: boolean;
   blocked: boolean;
-  member: null | { user_id: string; tenant_id: string; role: Role; department_id: string | null; full_name: string; phone: string | null; active: boolean; must_change_password: boolean };
+  member: null | { user_id: string; tenant_id: string; role: Role; role_id: string; department_id: string | null; full_name: string; phone: string | null; active: boolean; must_change_password: boolean;
+    perms: string[]; case_scope: CaseScope; status_scope: StatusScope; role_name_en: string; role_name_hi: string };
   tenant: null | { id: string; slug: string; name: string; name_hi: string | null; state: string | null; district: string | null; block: string | null; status: string; is_demo: boolean; settings: Record<string, any> };
 }
 

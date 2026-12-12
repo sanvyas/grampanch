@@ -1,5 +1,5 @@
 import { NavLink, Outlet, Link } from "react-router-dom";
-import { LayoutDashboard, ListChecks, Inbox, PlusCircle, Users, Settings, PhoneCall, LogOut, Activity, Building2, BarChart3, ScrollText, SlidersHorizontal } from "lucide-react";
+import { LayoutDashboard, ListChecks, Inbox, PlusCircle, Users, Settings, PhoneCall, LogOut, Activity, Building2, BarChart3, ScrollText, SlidersHorizontal, ShieldCheck } from "lucide-react";
 import { useAuth } from "../lib/auth";
 import { useT } from "../lib/i18n";
 
@@ -16,8 +16,8 @@ export function Logo({ dark }: { dark?: boolean }) {
 type NavDef = { to: string; icon: any; label: string; end?: boolean };
 
 export function Shell({ platform }: { platform?: boolean }) {
-  const { me, signOut } = useAuth(); const { t, lang, setLang } = useT();
-  const role = me?.member?.role;
+  const { me, signOut, can } = useAuth(); const { t, lang, setLang } = useT();
+  const wholeTown = me?.member?.case_scope === "all" && can("dashboard.view");
   let items: NavDef[] = [];
   if (platform) {
     items = [
@@ -29,19 +29,20 @@ export function Shell({ platform }: { platform?: boolean }) {
       { to: "/platform/audit", icon: ScrollText, label: t("pl_audit") },
     ];
   } else {
-    if (role === "officer") items.push({ to: "/", icon: Inbox, label: t("nav_mine"), end: true });
+    if (!wholeTown) items.push({ to: "/", icon: Inbox, label: t("nav_mine"), end: true });
     else items.push({ to: "/", icon: LayoutDashboard, label: t("nav_dashboard"), end: true });
     items.push({ to: "/cases", icon: ListChecks, label: t("nav_all") });
-    if (role !== "viewer") items.push({ to: "/new", icon: PlusCircle, label: t("nav_new") });
-    if (role === "tenant_admin") {
-      items.push({ to: "/team", icon: Users, label: t("nav_team") });
+    if (can("case.create")) items.push({ to: "/new", icon: PlusCircle, label: t("nav_new") });
+    if (can("team.manage")) items.push({ to: "/team", icon: Users, label: t("nav_team") });
+    if (can("roles.manage")) items.push({ to: "/roles", icon: ShieldCheck, label: t("nav_roles") });
+    if (can("settings.manage")) {
       items.push({ to: "/agent", icon: PhoneCall, label: t("nav_agent") });
       items.push({ to: "/settings", icon: Settings, label: t("nav_settings") });
     }
   }
   const tabItems = items.slice(0, 5);
   const orgName = platform ? "Samadhan Desk · Platform" : (lang === "hi" ? (me?.tenant?.name_hi || me?.tenant?.name) : me?.tenant?.name);
-  const roleLabel = platform ? "Platform admin" : role ? t(`r_short_${role}`) : "";
+  const roleLabel = platform ? "Platform admin" : (lang === "hi" ? me?.member?.role_name_hi : me?.member?.role_name_en) ?? "";
   return (
     <div className="shell">
       <header className="top">

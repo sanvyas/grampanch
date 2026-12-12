@@ -61,6 +61,22 @@ const D: Record<string, [string, string]> = {
   ag_rotate_warn: ["नई कुंजी बनने पर पुरानी कुंजी तुरंत बंद हो जाएगी। वॉइस एजेंट में नई कुंजी डालनी होगी।", "The old key stops working immediately. You must paste the new key into the voice agent."],
   ag_key_once: ["यह कुंजी सिर्फ़ अभी दिख रही है। इसे कॉपी कर लें।", "This key is shown only now. Copy it."],
   ag_tools: ["Sarvam में डालने के लिए टूल", "Tools to add in Sarvam"],
+  // roles and team editing
+  nav_roles: ["भूमिकाएँ", "Roles"], t_edit: ["बदलें", "Edit"], t_edit_title: ["सदस्य की जानकारी बदलें", "Edit team member"], t_you: ["आप", "You"],
+  t_open_warn: ["इनके नाम {n} खुले केस हैं। भूमिका बदलने पर ये केस इन्हीं के पास रहेंगे। चाहें तो पहले उन्हें किसी और को सौंप दें।", "They hold {n} open case(s). If you change the role, the cases stay with them. You may want to reassign them first."],
+  t_locked: ["आपसे ज़्यादा अधिकार वाला खाता", "Account with more access than yours"],
+  rl_title: ["भूमिकाएँ और अनुमतियाँ", "Roles and permissions"], rl_help: ["हर भूमिका तय करती है कि व्यक्ति क्या देख और कर सकता है। आप किसी को अपने से ज़्यादा अधिकार नहीं दे सकते।", "Each role decides what a person can see and do. You cannot give anyone more than you have."],
+  rl_new: ["नई भूमिका बनाएँ", "Create a role"], rl_copy: ["नक़ल बनाएँ", "Copy"], rl_preset: ["तैयार भूमिका", "Built-in"], rl_people: ["सदस्य", "People"], rl_delete: ["हटाएँ", "Delete"],
+  rl_name_hi: ["नाम (हिंदी)", "Name (Hindi)"], rl_name_en: ["नाम (English)", "Name (English)"], rl_sees: ["कौन से केस दिखें", "Which cases they see"],
+  sc_all: ["पंचायत के सभी केस", "All cases in the panchayat"], sc_department: ["सिर्फ़ अपने विभाग के केस", "Only their own department's cases"], sc_assigned: ["सिर्फ़ अपने नाम के केस", "Only cases assigned to them"],
+  st_any: ["किसी भी केस की स्थिति बदल सकते हैं", "Can change status of any visible case"], st_own: ["सिर्फ़ अपने केस की स्थिति बदल सकते हैं", "Can change status only of their own cases"],
+  rl_can: ["वे क्या कर सकते हैं", "What they can do"], rl_summary: ["सारांश", "Summary"], rl_no_more: ["यह अनुमति आपके पास नहीं है, इसलिए आप किसी को नहीं दे सकते।", "You do not have this permission, so you cannot give it."],
+  rl_in_use: ["इस भूमिका में अभी लोग हैं। पहले उन्हें दूसरी भूमिका दें।", "People still have this role. Move them to another role first."],
+  rl_confirm_del: ["यह भूमिका हटानी है?", "Delete this role?"], rl_locked_note: ["तैयार भूमिका बदली नहीं जा सकती। नक़ल बनाकर बदलाव करें।", "Built-in roles cannot be changed. Copy it, then edit the copy."],
+  pm_case_create: ["नया केस दर्ज करना", "Register new cases"], pm_case_comment: ["टिप्पणी और फ़ोटो जोड़ना", "Add notes and photos"], pm_case_status: ["केस की स्थिति बदलना", "Change case status"],
+  pm_case_reopen_close: ["केस बंद करना और फिर खोलना", "Close and reopen cases"], pm_case_assign: ["केस किसी और को सौंपना", "Reassign cases"], pm_case_phone: ["शिकायतकर्ता का पूरा फ़ोन नंबर देखना", "See the full phone number"],
+  pm_assignable: ["केस सौंपे जा सकते हैं", "Can be assigned cases"], pm_receives_cases: ["अपने विभाग के नए केस अपने आप मिलें", "Gets new cases of their department automatically"],
+  pm_dashboard_view: ["डैशबोर्ड देखना", "See the dashboard"], pm_team_manage: ["टीम जोड़ना और बदलना", "Add and change team members"], pm_roles_manage: ["भूमिकाएँ बनाना और बदलना", "Create and change roles"], pm_settings_manage: ["सेटिंग, वॉइस एजेंट और API कुंजी", "Settings, voice agent and API key"],
   // platform
   pl_overview: ["सारांश", "Overview"], pl_tenants: ["पंचायतें", "Panchayats"], pl_usage: ["उपयोग और खर्च", "Usage and cost"], pl_health: ["प्लेटफ़ॉर्म की सेहत", "Platform health"], pl_settings: ["प्लेटफ़ॉर्म सेटिंग", "Platform settings"], pl_audit: ["गतिविधि लॉग", "Activity log"],
 };

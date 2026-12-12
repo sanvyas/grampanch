@@ -7,6 +7,7 @@ import { Login, ChangePassword } from "./pages/Auth";
 import { CaseList, CaseDetail, NewCase } from "./pages/Cases";
 import { Dashboard } from "./pages/Dashboard";
 import { Team } from "./pages/Team";
+import { Roles } from "./pages/Roles";
 import { SettingsPage, AgentPage } from "./pages/Settings";
 import { PlatformOverview, PlatformTenants, PlatformUsage, PlatformHealth, PlatformSettings, PlatformAudit } from "./pages/Platform";
 
@@ -16,7 +17,7 @@ function Notice({ msg }: { msg: string }) {
 }
 
 export default function App() {
-  const { ready, session, me } = useAuth(); const { t } = useT();
+  const { ready, session, me, can } = useAuth(); const { t } = useT();
   if (!ready) return <div style={{ padding: "3rem 1rem" }}><Spinner /></div>;
   if (!session) return <Login />;
   if (!me) return <Notice msg={t("no_access")} />;
@@ -38,17 +39,18 @@ export default function App() {
   if (!me.member) return <Notice msg={t("no_access")} />;
   if (me.blocked) return <Notice msg={t("blocked")} />;
   if (me.member.must_change_password) return <ChangePassword />;
-  const role = me.member.role;
+  const wholeTown = me.member.case_scope === "all" && can("dashboard.view");
   return (
     <Routes>
       <Route element={<Shell />}>
-        <Route index element={role === "officer" ? <CaseList mine /> : <Dashboard />} />
+        <Route index element={wholeTown ? <Dashboard /> : <CaseList mine />} />
         <Route path="/cases" element={<CaseList />} />
         <Route path="/cases/:id" element={<CaseDetail />} />
-        {role !== "viewer" && <Route path="/new" element={<NewCase />} />}
-        {role === "tenant_admin" && <Route path="/team" element={<Team />} />}
-        {role === "tenant_admin" && <Route path="/agent" element={<AgentPage />} />}
-        {role === "tenant_admin" && <Route path="/settings" element={<SettingsPage />} />}
+        {can("case.create") && <Route path="/new" element={<NewCase />} />}
+        {can("team.manage") && <Route path="/team" element={<Team />} />}
+        {can("roles.manage") && <Route path="/roles" element={<Roles />} />}
+        {can("settings.manage") && <Route path="/agent" element={<AgentPage />} />}
+        {can("settings.manage") && <Route path="/settings" element={<SettingsPage />} />}
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
