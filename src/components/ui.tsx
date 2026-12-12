@@ -1,0 +1,107 @@
+import { createContext, useContext, useState, useCallback, ReactNode, useEffect } from "react";
+import { STATUSES, Status, CaseRow, isOverdue } from "../lib/supabase";
+import { useT } from "../lib/i18n";
+import { Check } from "lucide-react";
+
+/* ---------- toast ---------- */
+const ToastCtx = createContext<(msg: string, kind?: "ok" | "err") => void>(() => {});
+export const useToast = () => useContext(ToastCtx);
+export function ToastProvider({ children }: { children: ReactNode }) {
+  const [items, setItems] = useState<{ id: number; msg: string; kind: string }[]>([]);
+  const push = useCallback((msg: string, kind: "ok" | "err" = "ok") => {
+    const id = Date.now() + Math.random();
+    setItems((x) => [...x, { id, msg, kind }]);
+    setTimeout(() => setItems((x) => x.filter((i) => i.id !== id)), kind === "err" ? 7000 : 3500);
+  }, []);
+  return (
+    <ToastCtx.Provider value={push}>
+      {children}
+      <div className="toasts" role="status" aria-live="polite">
+        {items.map((i) => (<div key={i.id} className={`toast ${i.kind}`}>{i.msg}</div>))}
+      </div>
+    </ToastCtx.Provider>
+  );
+}
+
+/* ---------- status band: five printed blocks, filled up to the current stage ---------- */
+export function StatusBand({ status, overdue, compact }: { status: Status; overdue?: boolean; compact?: boolean }) {
+  const { t } = useT();
+  const idx = STATUSES.indexOf(status);
+  return (
+    <div className={`band ${compact ? "compact" : ""}`} role="img" aria-label={t(`s_${status}`)}>
+      {STATUSES.map((s, i) => (
+        <div key={s} className={`blk ${i <= idx ? "on" : ""} ${i === idx ? "now" : ""} st-${s} ${i === idx && overdue ? "late" : ""}`}>
+          {!compact && <span className="blk-label">{t(`s_${s}`)}</span>}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function StatusChip({ status }: { status: Status }) {
+  const { t } = useT();
+  return <span className={`chip st-${status}`}>{t(`s_${status}`)}</span>;
+}
+export function PriorityMark({ p }: { p: string }) {
+  const { t } = useT();
+  if (p === "normal") return null;
+  return <span className={`pri pri-${p}`}>{t(`p_${p}`)}</span>;
+}
+export function DueMark({ c }: { c: Pick<CaseRow, "status" | "sla_due_at"> }) {
+  const { t, lang } = useT();
+  if (!c.sla_due_at || !(c.status === "new" || c.status === "assigned" || c.status === "in_progress")) return null;
+  const late = isOverdue(c);
+  const d = new Date(c.sla_due_at).toLocaleDateString(lang === "hi" ? "hi-IN" : "en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
+  return <span className={late ? "due late" : "due"}>{late ? `${t("overdue")} · ${d}` : `${t("due")} ${d}`}</span>;
+}
+
+/* ---------- misc ---------- */
+export function Spinner({ label }: { label?: string }) {
+  const { t } = useT();
+  return <div className="spin" role="status"><span className="spin-dot" /> {label ?? t("loading")}</div>;
+}
+export function Empty({ children }: { children: ReactNode }) { return <p className="empty">{children}</p>; }
+export function ErrorBox({ msg, onRetry }: { msg: string; onRetry?: () => void }) {
+  const { t } = useT();
+  return <div className="errbox" role="alert"><p>{t("failed")} {msg}</p>{onRetry && <button className="btn ghost" onClick={onRetry}>{t("retry")}</button>}</div>;
+}
+
+export function Modal({ title, children, onClose }: { title: string; children: ReactNode; onClose: () => void }) {
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k);
+  }, [onClose]);
+  return (
+    <div className="modal-bg" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="modal" role="dialog" aria-modal="true" aria-label={title}>
+        <h2>{title}</h2>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+export function Secret({ label, value, help }: { label: string; value: string; help?: string }) {
+  const { t } = useT(); const [c, setC] = useState(false);
+  return (
+    <div className="secret">
+      <div className="secret-l">{label}</div>
+      <code>{value}</code>
+      <button className="btn ghost" onClick={async () => { await navigator.clipboard?.writeText(value); setC(true); setTimeout(() => setC(false), 2000); }}>
+        {c ? <><Check size={16} /> {t("copied")}</> : t("copy")}
+      </button>
+      {help && <p className="hint">{help}</p>}
+    </div>
+  );
+}
+
+export const errText = (e: unknown) => {
+  const m = (e as any)?.message ?? String(e);
+  const map: Record<string, string> = {
+    not_allowed: "आपके पास इसकी अनुमति नहीं है / You do not have permission", forbidden: "आपके पास इसकी अनुमति नहीं है / You do not have permission",
+    email_exists: "यह ईमेल पहले से इस्तेमाल में है / This email is already in use", invalid_email: "ईमेल सही नहीं है / Email is not valid",
+    department_required: "कर्मचारी के लिए विभाग चुनना ज़रूरी है / Staff need a department", slug_taken: "यह छोटा नाम पहले से लिया जा चुका है / This short name is taken",
+    invalid_slug: "छोटा नाम 3-40 अक्षर: a-z, 0-9, - / Short name: 3–40 chars, a-z 0-9 -", name_required: "नाम ज़रूरी है / Name is required",
+  };
+  return map[m] ?? m;
+};

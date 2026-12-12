@@ -1,0 +1,90 @@
+import { FormEvent, useState } from "react";
+import { sb } from "../lib/supabase";
+import { useT } from "../lib/i18n";
+import { useAuth } from "../lib/auth";
+import { Logo } from "../components/Shell";
+
+const DEMO_ON = import.meta.env.VITE_DEMO_LOGIN === "1";
+const DEMO_DOMAIN = (import.meta.env.VITE_DEMO_DOMAIN as string) || "jawas-gp.demo";
+const DEMO_PW = "Samadhan@2026";
+const DEMO_USERS: [string, string, string][] = [
+  ["gvo", "सुपरवाइज़र (सब देखता है)", "Supervisor (sees all)"],
+  ["sarpanch", "सरपंच (सिर्फ़ देखें)", "Sarpanch (view only)"],
+  ["electrician", "बिजली मिस्त्री", "Electrician"],
+  ["water", "जल सहायक", "Water assistant"],
+];
+
+export function Login() {
+  const { t, lang, setLang } = useT();
+  const [email, setEmail] = useState(""); const [pw, setPw] = useState("");
+  const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
+
+  async function go(e: string, p: string) {
+    setBusy(true); setErr("");
+    const { error } = await sb.auth.signInWithPassword({ email: e.trim(), password: p });
+    if (error) setErr(t("bad_login"));
+    setBusy(false);
+  }
+  const submit = (ev: FormEvent) => { ev.preventDefault(); go(email, pw); };
+
+  return (
+    <div className="login">
+      <section className="login-art" aria-hidden="false">
+        <div className="bigband" aria-hidden="true"><i /><i /><i /><i /><i /></div>
+        <h1>{t("app")}</h1>
+        <p>{lang === "hi" ? "गाँव की हर शिकायत का नंबर, ज़िम्मेदार और समय-सीमा। फ़ोन पर बोली गई बात सीधे यहाँ दर्ज होती है।" : "Every village complaint gets a number, an owner and a deadline. What people say on the phone lands here directly."}</p>
+      </section>
+      <section className="login-form">
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "1.2rem" }}>
+          <Logo dark />
+          <button className="btn ghost sm" onClick={() => setLang(lang === "hi" ? "en" : "hi")}>{lang === "hi" ? "English" : "हिन्दी"}</button>
+        </div>
+        <h2 style={{ marginBottom: ".4rem" }}>{t("signin")}</h2>
+        <p className="hint" style={{ marginBottom: "1rem" }}>{t("signin_help")}</p>
+        <form onSubmit={submit}>
+          <label className="f"><span>{t("email")}</span><input type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required /></label>
+          <label className="f"><span>{t("password")}</span><input type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} required /></label>
+          {err && <div className="errbox" role="alert" style={{ marginBottom: "1rem" }}>{err}</div>}
+          <button className="btn block" disabled={busy}>{t("signin")}</button>
+        </form>
+        {DEMO_ON && (
+          <div className="demo-box">
+            <p className="hint" style={{ marginTop: 0 }}>{t("demo_login")}</p>
+            <div className="seg">
+              {DEMO_USERS.map(([u, hi, en]) => (<button key={u} disabled={busy} onClick={() => go(`${u}@${DEMO_DOMAIN}`, DEMO_PW)}>{lang === "hi" ? hi : en}</button>))}
+            </div>
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
+
+export function ChangePassword() {
+  const { t } = useT(); const { refresh, signOut } = useAuth();
+  const [pw, setPw] = useState(""); const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
+  async function submit(e: FormEvent) {
+    e.preventDefault(); setErr("");
+    if (pw.length < 8) { setErr(t("pw_short")); return; }
+    setBusy(true);
+    const { error } = await sb.auth.updateUser({ password: pw });
+    if (error) { setErr(error.message); setBusy(false); return; }
+    const r = await sb.rpc("member_password_changed");
+    if (r.error) { setErr(r.error.message); setBusy(false); return; }
+    await refresh(); setBusy(false);
+  }
+  return (
+    <div className="login">
+      <section className="login-form">
+        <Logo dark />
+        <h2 style={{ margin: "1.4rem 0 .4rem" }}>{t("set_password")}</h2>
+        <p className="hint" style={{ marginBottom: "1rem" }}>{t("set_password_help")}</p>
+        <form onSubmit={submit}>
+          <label className="f"><span>{t("new_password")}</span><input type="password" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} minLength={8} required /></label>
+          {err && <div className="errbox" role="alert" style={{ marginBottom: "1rem" }}>{err}</div>}
+          <div className="act-row"><button className="btn" disabled={busy}>{t("save_password")}</button><button type="button" className="btn ghost" onClick={signOut}>{t("signout")}</button></div>
+        </form>
+      </section>
+    </div>
+  );
+}

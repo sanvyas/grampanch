@@ -1,0 +1,89 @@
+import { createContext, useContext, useState, useCallback, ReactNode } from "react";
+
+type Lang = "hi" | "en";
+const D: Record<string, [string, string]> = {
+  // [hi, en]
+  app: ["समाधान डेस्क", "Samadhan Desk"],
+  signin: ["लॉग इन करें", "Sign in"], email: ["ईमेल", "Email"], password: ["पासवर्ड", "Password"], signout: ["बाहर निकलें", "Sign out"],
+  signin_help: ["अपना ईमेल और पासवर्ड डालें। पासवर्ड भूल गए हों तो अपने पंचायत प्रशासक से नया पासवर्ड माँगें।", "Enter your email and password. If you forgot it, ask your panchayat admin for a new one."],
+  bad_login: ["ईमेल या पासवर्ड ग़लत है। दोबारा जाँचें।", "Email or password is wrong. Check and try again."],
+  demo_login: ["डेमो के लिए एक भूमिका चुनें", "Pick a role to try the demo"],
+  blocked: ["यह खाता अभी बंद है। कृपया अपने प्रशासक से संपर्क करें।", "This account is switched off. Please contact your admin."],
+  no_access: ["इस खाते से कोई पंचायत जुड़ी नहीं है। प्रशासक से संपर्क करें।", "No panchayat is linked to this account. Contact your admin."],
+  set_password: ["नया पासवर्ड बनाइए", "Set a new password"],
+  set_password_help: ["पहली बार आए हैं। आगे बढ़ने से पहले अपना पासवर्ड बदलें (कम से कम 8 अक्षर)।", "First time here. Change your password before you continue (at least 8 characters)."],
+  new_password: ["नया पासवर्ड", "New password"], save_password: ["पासवर्ड सहेजें", "Save password"], pw_short: ["पासवर्ड कम से कम 8 अक्षर का होना चाहिए।", "Password must be at least 8 characters."],
+  // nav
+  nav_dashboard: ["डैशबोर्ड", "Dashboard"], nav_mine: ["मेरे केस", "My cases"], nav_all: ["सभी केस", "All cases"], nav_new: ["नया केस", "New case"],
+  nav_team: ["टीम", "Team"], nav_settings: ["सेटिंग", "Settings"], nav_agent: ["वॉइस एजेंट", "Voice agent"],
+  // statuses
+  s_new: ["नया", "New"], s_assigned: ["सौंपा गया", "Assigned"], s_in_progress: ["काम चालू", "In progress"], s_resolved: ["हल हुआ", "Resolved"], s_closed: ["बंद", "Closed"],
+  p_urgent: ["अति आवश्यक", "Urgent"], p_high: ["ज़रूरी", "High"], p_normal: ["सामान्य", "Normal"], p_low: ["कम", "Low"],
+  overdue: ["समय निकल गया", "Overdue"], due: ["अंतिम तिथि", "Due"],
+  // case
+  case: ["केस", "Case"], search: ["नंबर या शब्द से खोजें", "Search by number or words"], all: ["सभी", "All"], open: ["खुले", "Open"],
+  assigned_to: ["ज़िम्मेदार", "Assigned to"], unassigned: ["अभी किसी को नहीं सौंपा", "Not assigned yet"], department: ["विभाग", "Department"],
+  category: ["प्रकार", "Type"], ward: ["वार्ड", "Ward"], location: ["जगह", "Location"], priority: ["प्राथमिकता", "Priority"],
+  reporter: ["शिकायतकर्ता", "Complainant"], phone: ["फ़ोन", "Phone"], show_phone: ["पूरा नंबर देखें", "Show full number"], call: ["फ़ोन करें", "Call"],
+  source: ["कहाँ से आया", "Source"], src_agent: ["वॉइस एजेंट", "Voice agent"], src_manual: ["दफ़्तर में दर्ज", "Entered at office"],
+  description: ["विवरण", "Details"], timeline: ["अब तक की कार्रवाई", "What has happened"], proof: ["सबूत और फ़ोटो", "Proof and photos"],
+  add_photo: ["फ़ोटो जोड़ें", "Add photo"], uploading: ["अपलोड हो रहा है…", "Uploading…"], no_proof: ["अभी कोई फ़ोटो नहीं जोड़ी गई है।", "No photos added yet."],
+  add_note: ["टिप्पणी लिखें", "Add a note"], note_ph: ["यहाँ लिखें कि क्या हुआ या क्या करना है", "Write what happened or what needs doing"], post_note: ["टिप्पणी जोड़ें", "Post note"],
+  reassign: ["किसी और को सौंपें", "Reassign"], assign: ["सौंपें", "Assign"], choose_dept: ["विभाग चुनें", "Choose department"], choose_person: ["व्यक्ति चुनें", "Choose person"],
+  start_work: ["काम शुरू करें", "Start work"], mark_resolved: ["हल हुआ दर्ज करें", "Mark resolved"], close_case: ["केस बंद करें", "Close case"], reopen: ["फिर से खोलें", "Reopen"],
+  resolution_note: ["क्या समाधान किया गया? (शिकायतकर्ता को बताया जाएगा)", "What was done? (the complainant will be told)"],
+  confirm: ["पक्का करें", "Confirm"], cancel: ["रद्द करें", "Cancel"], save: ["सहेजें", "Save"], saved: ["सहेज लिया", "Saved"], back: ["वापस", "Back"], retry: ["फिर कोशिश करें", "Try again"],
+  loading: ["लोड हो रहा है…", "Loading…"], nothing: ["यहाँ कुछ नहीं है।", "Nothing here."], failed: ["यह नहीं हो सका:", "Could not do that:"],
+  empty_cases: ["इस सूची में कोई केस नहीं है। फ़िल्टर बदलकर देखें।", "No cases in this list. Try changing the filters."],
+  empty_mine: ["आपके नाम कोई खुला केस नहीं है। अच्छा काम!", "No open case is assigned to you. Nice work!"],
+  // new case
+  new_case_title: ["नया केस दर्ज करें", "Register a new case"], f_title: ["समस्या एक पंक्ति में", "Problem in one line"], f_desc: ["पूरी जानकारी", "Full details"],
+  f_name: ["शिकायतकर्ता का नाम", "Complainant name"], f_phone: ["फ़ोन नंबर", "Phone number"], f_loc: ["जगह या पता", "Location or landmark"], f_cat: ["समस्या का प्रकार", "Type of problem"],
+  auto_pick: ["अपने आप चुनें", "Pick automatically"], create_case: ["केस दर्ज करें", "Register case"], created_ok: ["केस दर्ज हो गया। नंबर:", "Case registered. Number:"], title_needed: ["समस्या एक पंक्ति में लिखना ज़रूरी है।", "Please describe the problem in one line."],
+  // dashboard
+  d_open: ["खुले केस", "Open cases"], d_overdue: ["समय निकले केस", "Overdue cases"], d_unassigned: ["बिना ज़िम्मेदार", "Not assigned"], d_resolved: ["हल हुए", "Resolved"],
+  d_created: ["नए आए", "New cases"], d_sla: ["समय पर हल", "Resolved on time"], d_avg: ["औसत समय (घंटे)", "Average time (hours)"], d_days: ["पिछले दिन", "Last days"],
+  d_by_dept: ["विभाग के अनुसार", "By department"], d_by_ward: ["वार्ड के अनुसार", "By ward"], d_attention: ["तुरंत ध्यान दें", "Needs attention now"], d_trend: ["रोज़ आए और हल हुए", "Opened and resolved each day"],
+  d_none_attention: ["कोई केस देर से नहीं चल रहा।", "No case is running late."],
+  // team
+  t_add: ["नया सदस्य जोड़ें", "Add a team member"], t_name: ["पूरा नाम", "Full name"], t_role: ["भूमिका", "Role"], t_active: ["चालू", "Active"], t_off: ["बंद", "Switched off"],
+  r_tenant_admin: ["प्रशासक", "Admin"], r_supervisor: ["सुपरवाइज़र (सब देखता है)", "Supervisor (sees all)"], r_officer: ["कर्मचारी (अपने विभाग के केस)", "Staff (own department)"], r_viewer: ["दर्शक (सिर्फ़ देख सकता है)", "Viewer (read only)"],
+  r_short_tenant_admin: ["प्रशासक", "Admin"], r_short_supervisor: ["सुपरवाइज़र", "Supervisor"], r_short_officer: ["कर्मचारी", "Staff"], r_short_viewer: ["दर्शक", "Viewer"],
+  reset_pw: ["नया पासवर्ड बनाएँ", "Reset password"], switch_off: ["खाता बंद करें", "Switch off"], switch_on: ["खाता चालू करें", "Switch on"],
+  temp_pw: ["अस्थायी पासवर्ड", "Temporary password"], temp_pw_help: ["यह पासवर्ड अभी सिर्फ़ एक बार दिख रहा है। इसे व्यक्ति को सुरक्षित तरीके से दें। पहली बार लॉग इन पर उन्हें इसे बदलना होगा।", "This password is shown only once. Give it to the person safely. They must change it at first sign-in."],
+  copy: ["कॉपी करें", "Copy"], copied: ["कॉपी हो गया", "Copied"], done: ["हो गया", "Done"],
+  // settings
+  set_title: ["पंचायत की सेटिंग", "Panchayat settings"], set_agent: ["वॉइस एजेंट की जानकारी", "Voice agent details"], agent_name: ["एजेंट का नाम", "Agent name"], office_hours: ["दफ़्तर का समय", "Office hours"],
+  helpline: ["हेल्पलाइन नंबर", "Helpline number"], panchayat_phone: ["पंचायत का फ़ोन", "Panchayat phone"], set_sla: ["समय-सीमा (घंटों में)", "Time limit (hours)"], sla_help: ["हर प्रकार की समस्या को कितने घंटों में देखना है। देर होने पर केस अपने आप सुपरवाइज़र के पास पहुँचता है।", "Hours allowed per type of problem. Late cases go up to the supervisor automatically."],
+  ai_triage: ["AI से समस्या का प्रकार पहचानना", "Let AI suggest the problem type"],
+  // agent connect
+  ag_title: ["वॉइस एजेंट को जोड़ें", "Connect the voice agent"], ag_key: ["एजेंट की API कुंजी", "Agent API key"], ag_url: ["API का पता", "API address"], ag_rotate: ["नई कुंजी बनाएँ", "Generate new key"],
+  ag_rotate_warn: ["नई कुंजी बनने पर पुरानी कुंजी तुरंत बंद हो जाएगी। वॉइस एजेंट में नई कुंजी डालनी होगी।", "The old key stops working immediately. You must paste the new key into the voice agent."],
+  ag_key_once: ["यह कुंजी सिर्फ़ अभी दिख रही है। इसे कॉपी कर लें।", "This key is shown only now. Copy it."],
+  ag_tools: ["Sarvam में डालने के लिए टूल", "Tools to add in Sarvam"],
+  // platform
+  pl_overview: ["सारांश", "Overview"], pl_tenants: ["पंचायतें", "Panchayats"], pl_usage: ["उपयोग और खर्च", "Usage and cost"], pl_health: ["प्लेटफ़ॉर्म की सेहत", "Platform health"], pl_settings: ["प्लेटफ़ॉर्म सेटिंग", "Platform settings"], pl_audit: ["गतिविधि लॉग", "Activity log"],
+};
+const Ctx = createContext<{ lang: Lang; setLang: (l: Lang) => void; t: (k: string) => string }>({ lang: "hi", setLang: () => {}, t: (k) => k });
+
+export function LangProvider({ children }: { children: ReactNode }) {
+  const [lang, setL] = useState<Lang>(() => (localStorage.getItem("sd_lang") as Lang) || "hi");
+  const setLang = useCallback((l: Lang) => { localStorage.setItem("sd_lang", l); document.documentElement.lang = l; setL(l); }, []);
+  const t = useCallback((k: string) => { const e = D[k]; return e ? e[lang === "hi" ? 0 : 1] : k; }, [lang]);
+  return <Ctx.Provider value={{ lang, setLang, t }}>{children}</Ctx.Provider>;
+}
+export const useT = () => useContext(Ctx);
+
+export const fmtDate = (iso?: string | null, lang: Lang = "hi") =>
+  iso ? new Date(iso).toLocaleDateString(lang === "hi" ? "hi-IN" : "en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" }) : "";
+export const fmtDateTime = (iso?: string | null, lang: Lang = "hi") =>
+  iso ? new Date(iso).toLocaleString(lang === "hi" ? "hi-IN" : "en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" }) : "";
+export function ago(iso: string, lang: Lang) {
+  const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+  if (m < 1) return lang === "hi" ? "अभी" : "just now";
+  if (m < 60) return lang === "hi" ? `${m} मिनट पहले` : `${m} min ago`;
+  const h = Math.round(m / 60);
+  if (h < 24) return lang === "hi" ? `${h} घंटे पहले` : `${h} h ago`;
+  const d = Math.round(h / 24);
+  return lang === "hi" ? `${d} दिन पहले` : `${d} d ago`;
+}

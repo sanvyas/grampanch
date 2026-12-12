@@ -1,0 +1,36 @@
+# Samadhan Desk: project context for Claude Code
+
+Multi-tenant case-management platform for gram panchayats, connected to a Sarvam voice agent.
+Citizens call the voice agent in Hindi/local language -> agent calls our Agent API -> case appears on the officer dashboard.
+Product name: **Samadhan Desk**. Audience: low-tech government officers, so Hindi first, big tap targets, plain words.
+
+## Stack
+- Web app: React 18 + Vite + TypeScript, plain CSS (src/styles.css), react-router, recharts, supabase-js. Hosted on Netlify (site `samadhan-desk`, id 34b704a1-2f1c-4b1c-9bdc-930c87bd1dc8, not yet deployed).
+- Backend: Supabase project `zwkalzafrswwrqauvevv` (ap-south-1 Mumbai, org "Sanskar"). Do not touch the other project `bajnpbdjvbyasrovotsc`.
+- Edge Functions (Deno), both `verify_jwt=false` and doing their own auth:
+  - `agent-api`: Bearer per-tenant API key (sha256 in `api_keys`). Routes: create-case, case-status, list-cases, add-note, call-ended, health. Idempotent on `interaction_id`.
+  - `admin-api`: user JWT. Actions: bootstrap, create_platform_admin, provision_tenant, create_member, update_member, reset_password, rotate_api_key, health_run.
+- Source of the functions and migrations lives in Supabase. Export them into this repo with:
+  - `supabase functions download agent-api` and `supabase functions download admin-api`
+  - `supabase db pull` (migrations 001_core_schema_rls, 002_case_logic_rpcs, 003_rpcs_agent_admin_cron, 004a_seed_defaults_and_demo_cases, 004b_admin_reset_demo, 005_lock_down_rpcs_and_indexes)
+
+## Key design rules (do not break)
+- One pooled DB, `tenant_id` + RLS on every table. "Deploy for a new panchayat" = `provision_tenant` (creates tenant, seeds defaults, admin user, API key).
+- All case writes go through RPCs, so `case_events` stays append-only. Platform admin must NOT see case contents.
+- Visibility: supervisor/admin/viewer see all tenant cases; officer sees own department or assigned. Full citizen phone is column-protected (`reporter_phone`); UI shows `reporter_phone_masked`, reveal via `case_get_phone` (audited). Never `select *` from `cases`; use `CASE_COLS` in src/lib/supabase.ts.
+- `agent_*` and `svc_*` functions are service-role only (migration 005). Keep it that way. Never put the service-role key in the browser or the voice agent.
+- Assignment is rules-based (routing rule, else least-busy officer in department). SLA escalation runs via pg_cron every 15 minutes. LLM triage is optional, fail-open, off by default.
+- Hindi first, English toggle (src/lib/i18n.tsx). Design: indigo ink, marigold primary, madder red ONLY for overdue/errors; five-block status band is the signature element.
+
+## Status at handoff (2026-12-12)
+Done and tested: schema, RLS, agent API (incl. retry without duplicate), permission checks (electrician sees only electricity, platform admin sees no case contents), security advisor fixes.
+Not done:
+- Web app built but NOT deployed and not yet browser-tested against live data. Deploy `dist` to Netlify.
+- Demo tenant `jawas-gp` exists (58 fictional cases, 9 demo users, shared password in src/pages/Auth.tsx). Platform admin is `platform@samadhan.demo`; its temporary password was given to the owner in chat, not stored here. There is no change-password screen for platform admins yet.
+- Enable leaked-password protection in Supabase Auth settings (dashboard only).
+- Not built: SMS/WhatsApp notifications, citizen photo link, AI triage key, automatic Sarvam agent creation (tool configs are shown on the in-app "Voice agent" page).
+- Still to produce: screenshots, Sarvam tool config doc, spec and pitch deck for superiors.
+- Earlier artefacts (not in this repo): Gram-Panchayat-Voice-Agent-Prompt.md and Gram-Panchayat-Knowledge-Base-v1.md; they should be split per article for Sarvam retrieval and rewritten for Rajasthan.
+
+## Run locally
+`cp .env.example .env && npm install && npm run dev`
