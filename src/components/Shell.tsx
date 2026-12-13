@@ -1,6 +1,6 @@
 import { FormEvent, useState } from "react";
 import { NavLink, Outlet, Link } from "react-router-dom";
-import { LayoutDashboard, ListChecks, Inbox, PlusCircle, Users, Settings, PhoneCall, LogOut, Activity, Building2, BarChart3, ScrollText, SlidersHorizontal, ShieldCheck, KeyRound } from "lucide-react";
+import { LayoutDashboard, ListChecks, Inbox, PlusCircle, Users, Settings, PhoneCall, LogOut, Activity, Building2, BarChart3, ScrollText, SlidersHorizontal, ShieldCheck, KeyRound, FileSpreadsheet } from "lucide-react";
 import { useAuth } from "../lib/auth";
 import { useT } from "../lib/i18n";
 import { sb } from "../lib/supabase";
@@ -61,6 +61,7 @@ export function Shell({ platform }: { platform?: boolean }) {
     else items.push({ to: "/", icon: LayoutDashboard, label: t("nav_dashboard"), end: true });
     items.push({ to: "/cases", icon: ListChecks, label: t("nav_all") });
     if (can("case.create")) items.push({ to: "/new", icon: PlusCircle, label: t("nav_new") });
+    if (can("dashboard.view")) items.push({ to: "/reports", icon: FileSpreadsheet, label: t("nav_reports") });
     if (can("team.manage")) items.push({ to: "/team", icon: Users, label: t("nav_team") });
     if (can("roles.manage")) items.push({ to: "/roles", icon: ShieldCheck, label: t("nav_roles") });
     if (can("settings.manage")) {

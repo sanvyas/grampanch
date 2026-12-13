@@ -5,6 +5,7 @@ import { sb, CASE_COLS, CaseRow, Status, isOpen, isOverdue } from "../lib/supaba
 import { useAuth } from "../lib/auth";
 import { useT, fmtDateTime, ago } from "../lib/i18n";
 import { useAutoRefresh } from "../lib/useAutoRefresh";
+import { applyFilters, sortCases, CaseFilters, SortKey } from "../lib/caseFilters";
 import { Spinner, Empty, ErrorBox, StatusBand, StatusChip, PriorityMark, DueMark, useToast, errText, Modal } from "../components/ui";
 
 function useNames() {
@@ -27,6 +28,10 @@ export function CaseList({ mine }: { mine?: boolean }) {
   const [rows, setRows] = useState<CaseRow[] | null>(null); const [err, setErr] = useState("");
   const [q, setQ] = useState(sp.get("q") ?? "");
   const tab = sp.get("tab") ?? (mine ? "open" : "open"); const dept = sp.get("dept") ?? ""; const onlyMine = mine || sp.get("mine") === "1";
+  const flt: CaseFilters = { dept, prio: sp.get("prio") ?? "", who: sp.get("who") ?? "", ward: sp.get("ward") ?? "", src: sp.get("src") ?? "", from: sp.get("from") ?? "", to: sp.get("to") ?? "" };
+  const sortKey = (sp.get("sort") ?? "default") as SortKey;
+  const extraCount = (["prio", "who", "ward", "src", "from", "to"] as const).filter((k) => flt[k]).length;
+  const [showMore, setShowMore] = useState(extraCount > 0);
   const load = useCallback(async () => {
     setErr("");
     const { data, error } = await sb.from("cases").select(CASE_COLS).order("created_at", { ascending: false }).limit(500);
@@ -35,7 +40,7 @@ export function CaseList({ mine }: { mine?: boolean }) {
   useEffect(() => { load(); }, [load]);
   useAutoRefresh(async () => { const { data, error } = await sb.from("cases").select(CASE_COLS).order("created_at", { ascending: false }).limit(500); if (!error) setRows(data as CaseRow[]); });
 
-  const base = useMemo(() => (rows ?? []).filter((c) => (!onlyMine || c.assignee_id === me?.user_id) && (!dept || c.department_id === dept)), [rows, onlyMine, dept, me]);
+  const base = useMemo(() => applyFilters((rows ?? []).filter((c) => !onlyMine || c.assignee_id === me?.user_id), flt), [rows, onlyMine, me, flt.dept, flt.prio, flt.who, flt.ward, flt.src, flt.from, flt.to]);
   const counts = useMemo(() => ({
     open: base.filter((c) => isOpen(c.status)).length, overdue: base.filter(isOverdue).length, new: base.filter((c) => c.status === "new").length,
     resolved: base.filter((c) => c.status === "resolved").length, closed: base.filter((c) => c.status === "closed").length, all: base.length,
@@ -50,11 +55,9 @@ export function CaseList({ mine }: { mine?: boolean }) {
       if (tab === "closed" && c.status !== "closed") return false;
       if (!s) return true;
       return String(c.case_no).includes(s) || c.title.toLowerCase().includes(s) || (c.description ?? "").toLowerCase().includes(s) || (c.location_text ?? "").toLowerCase().includes(s);
-    }).sort((a, b) => {
-      if (tab === "open" || tab === "overdue") { const ao = isOverdue(a) ? 0 : 1, bo = isOverdue(b) ? 0 : 1; if (ao !== bo) return ao - bo; return b.created_at.localeCompare(a.created_at); }
-      return b.created_at.localeCompare(a.created_at);
     });
   }, [base, tab, q]);
+  const ordered = useMemo(() => sortCases(shown, sortKey, tab), [shown, sortKey, tab]);
 
   const setParam = (k: string, v: string) => { const n = new URLSearchParams(sp); if (v) n.set(k, v); else n.delete(k); setSp(n, { replace: true }); };
   const tabs: [string, string, number][] = [["open", t("open"), counts.open], ["overdue", t("overdue"), counts.overdue], ["new", t("s_new"), counts.new], ["resolved", t("s_resolved"), counts.resolved], ["closed", t("s_closed"), counts.closed], ["all", t("all"), counts.all]];
@@ -71,13 +74,41 @@ export function CaseList({ mine }: { mine?: boolean }) {
           </select>
         )}
         {!mine && <label className="toggle"><input type="checkbox" checked={onlyMine} onChange={(e) => setParam("mine", e.target.checked ? "1" : "")} />{t("nav_mine")}</label>}
+        <select aria-label={t("sort_by")} value={sortKey} onChange={(e) => setParam("sort", e.target.value === "default" ? "" : e.target.value)}>
+          {(["default", "newest", "oldest", "due", "priority", "number"] as const).map((k) => <option key={k} value={k}>{t("sort_by")}: {t(`so_${k}`)}</option>)}
+        </select>
+        <button type="button" className="btn ghost sm" aria-expanded={showMore} onClick={() => setShowMore(!showMore)}>{t("more_filters")}{extraCount > 0 ? ` (${extraCount})` : ""}</button>
+        {(extraCount > 0 || dept) && <button type="button" className="btn ghost sm" onClick={() => { const n = new URLSearchParams(sp); ["dept", "prio", "who", "ward", "src", "from", "to"].forEach((k) => n.delete(k)); setSp(n, { replace: true }); }}>{t("clear_filters")}</button>}
       </div>
+      {showMore && (
+        <div className="filters more">
+          <select aria-label={t("f_priority")} value={flt.prio} onChange={(e) => setParam("prio", e.target.value)}>
+            <option value="">{t("f_priority")}: {t("f_any")}</option>
+            {(["urgent", "high", "normal", "low"] as const).map((p) => <option key={p} value={p}>{t(`p_${p}`)}</option>)}
+          </select>
+          {!mine && <select aria-label={t("f_assignee")} value={flt.who} onChange={(e) => setParam("who", e.target.value)}>
+            <option value="">{t("f_assignee")}: {t("f_any")}</option>
+            <option value="none">{t("f_nobody")}</option>
+            {refs.people.filter((p) => p.active).map((p) => <option key={p.user_id} value={p.user_id}>{p.full_name}</option>)}
+          </select>}
+          {refs.wards.length > 0 && <select aria-label={t("ward")} value={flt.ward} onChange={(e) => setParam("ward", e.target.value)}>
+            <option value="">{t("ward")}: {t("f_any")}</option>
+            {refs.wards.map((w) => <option key={w.id} value={w.id}>{nm.ward(w.id)}</option>)}
+          </select>}
+          <select aria-label={t("f_source")} value={flt.src} onChange={(e) => setParam("src", e.target.value)}>
+            <option value="">{t("f_source")}: {t("f_any")}</option>
+            <option value="voice">{t("src_agent")}</option><option value="manual">{t("src_manual")}</option>
+          </select>
+          <label className="f inline"><span>{t("f_from")}</span><input type="date" value={flt.from} max={flt.to || undefined} onChange={(e) => setParam("from", e.target.value)} /></label>
+          <label className="f inline"><span>{t("f_to")}</span><input type="date" value={flt.to} min={flt.from || undefined} onChange={(e) => setParam("to", e.target.value)} /></label>
+        </div>
+      )}
       <div className="seg" role="tablist">
         {tabs.map(([k, l, n]) => (<button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setParam("tab", k)}>{l}<span className="n">{n}</span></button>))}
       </div>
-      {err ? <ErrorBox msg={err} onRetry={load} /> : rows === null ? <Spinner /> : shown.length === 0 ? <Empty>{mine && tab === "open" && !q ? t("empty_mine") : t("empty_cases")}</Empty> : (
+      {err ? <ErrorBox msg={err} onRetry={load} /> : rows === null ? <Spinner /> : ordered.length === 0 ? <Empty>{mine && tab === "open" && !q ? t("empty_mine") : t("empty_cases")}</Empty> : (
         <ul className="cases">
-          {shown.map((c) => (
+          {ordered.map((c) => (
             <li key={c.id}>
               <Link to={`/cases/${c.id}`} className={`case ${isOverdue(c) ? "late" : c.priority === "urgent" && isOpen(c.status) ? "pri-urgent-row" : ""}`}>
                 <div className="case-top"><span className="case-no">#{c.case_no}{Date.now() - new Date(c.created_at).getTime() < 86400000 && <span className="just-in">{t("just_in")}</span>}</span><span style={{ display: "flex", gap: ".6rem", alignItems: "baseline" }}><PriorityMark p={c.priority} /><StatusChip status={c.status} /></span></div>
@@ -187,7 +218,8 @@ export function CaseDetail() {
             {c.resolution_note && <p><strong>{t("s_resolved")}:</strong> {c.resolution_note}</p>}
             {write && (
               <div className="act-row">
-                {c.status === "assigned" && mayWork && <button className="btn" disabled={busy} onClick={() => setStatus("in_progress")}>{t("start_work")}</button>}
+                {(c.status === "assigned" || c.status === "new") && mayWork && <button className="btn" disabled={busy} onClick={() => setStatus("in_progress")}>{t("start_work")}</button>}
+                {c.status === "in_progress" && mayWork && <button className="btn ghost" disabled={busy} onClick={() => setStatus("assigned")}>{t("put_back")}</button>}
                 {open && mayWork && <button className="btn" disabled={busy} onClick={() => setModal("resolve")}>{t("mark_resolved")}</button>}
                 {c.status === "resolved" && can("case.reopen_close") && <button className="btn" disabled={busy} onClick={() => setModal("close")}>{t("close_case")}</button>}
                 {(c.status === "resolved" || c.status === "closed") && can("case.reopen_close") && <button className="btn ghost" disabled={busy} onClick={() => setModal("reopen")}>{t("reopen")}</button>}

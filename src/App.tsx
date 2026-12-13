@@ -7,6 +7,7 @@ import { Login, ChangePassword } from "./pages/Auth";
 import { CaseList, CaseDetail, NewCase } from "./pages/Cases";
 import { Dashboard } from "./pages/Dashboard";
 import { Team } from "./pages/Team";
+import { Reports } from "./pages/Reports";
 import { Roles } from "./pages/Roles";
 import { SettingsPage, AgentPage } from "./pages/Settings";
 import { PlatformOverview, PlatformTenants, PlatformUsage, PlatformHealth, PlatformSettings, PlatformAudit } from "./pages/Platform";
@@ -49,6 +50,7 @@ export default function App() {
         {can("case.create") && <Route path="/new" element={<NewCase />} />}
         {can("team.manage") && <Route path="/team" element={<Team />} />}
         {can("roles.manage") && <Route path="/roles" element={<Roles />} />}
+        {can("dashboard.view") && <Route path="/reports" element={<Reports />} />}
         {can("settings.manage") && <Route path="/agent" element={<AgentPage />} />}
         {can("settings.manage") && <Route path="/settings" element={<SettingsPage />} />}
       </Route>
