@@ -18,10 +18,11 @@ function Notice({ msg }: { msg: string }) {
 }
 
 export default function App() {
-  const { ready, session, me, can } = useAuth(); const { t } = useT();
+  const { ready, session, me, can, recovery } = useAuth(); const { t } = useT();
   if (!ready) return <div style={{ padding: "3rem 1rem" }}><Spinner /></div>;
   if (!session) return <Login />;
   if (!me) return <Notice msg={t("no_access")} />;
+  if (recovery) return <ChangePassword />;
   if (me.is_platform_admin) {
     return (
       <Routes>

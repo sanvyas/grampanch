@@ -83,6 +83,14 @@ The CI check (`.github/workflows/ci.yml`) type-checks and builds the app with pr
 
 The platform admin can see counts, usage, cost and health. It cannot see case contents or citizen phone numbers.
 
+## 4b. Inviting people and password recovery (migration 011)
+Team > Add a team member offers three ways. Whichever is used, the person opens a one-time link, then chooses their own password on the "Set a new password" screen.
+- **Email invitation**: Supabase mails the link. Needs two things in the Supabase dashboard, which the app cannot set: Authentication > URL Configuration > Site URL = `https://samadhan-desk.netlify.app` (and the same under Redirect URLs), and a custom SMTP provider (Authentication > Emails > SMTP). Without SMTP, Supabase's built-in sender only reaches team members and is heavily limited. If the send fails the admin sees a message and can use the next option.
+- **Share a link**: no email. The admin gets a link of the form `https://samadhan-desk.netlify.app/?invite_token=...` to send by WhatsApp or SMS. The app redeems the token itself, so it works whatever Site URL is set. Opening it once uses it up; "Invite pending" and Resend / New link show on the Team page until the person sets a password.
+- **Temporary password**: as before.
+"Forgot password?" on the sign-in page emails a reset link (also needs Site URL and SMTP).
+Test without email: `admin-api` `create_member` with `invite_mode:"link"`, open the returned link in a browser.
+
 ## 5. Going live for real calls (checklist)
 
 - [ ] Production site is published from `main` or a deploy you chose (Netlify, Deploys, Publish). `netlify.toml` asks for demo logins off in production, but **verify it**: open the live login page and check there are no demo buttons, and that the site's JavaScript does not contain `Samadhan@2026`. If a site-level `VITE_DEMO_LOGIN` variable in Netlify overrides it, set that to `0`.

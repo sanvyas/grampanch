@@ -101,7 +101,24 @@ async function makeUser(email: string, full_name: string, password: string) {
   return data.user.id;
 }
 
-async function addMember(tenant_id: string, p: { email: string; full_name: string; role?: string; role_id?: string; department_id?: string | null; phone?: string }, password: string, mustChange: boolean, check?: (r: RoleRow) => void) {
+const APP_URL = Deno.env.get("APP_URL") ?? "https://samadhan-desk.netlify.app";
+// A share-link points at our own app, which redeems the one-time token itself. It works whatever Site URL the auth settings hold,
+// and a chat app or mail scanner that merely previews the link cannot use it up (only a browser running the app can).
+const appLink = (hashed: string) => `${APP_URL}/?invite_token=${encodeURIComponent(hashed)}&type=invite`;
+/** Invites someone. mode "email": Supabase mails a one-time link. mode "link": no email is sent; the admin gets the link to pass on (WhatsApp, SMS).
+ *  Either way, opening the link proves they hold that address or phone, signs them in once, and the app asks them to choose a password. */
+async function inviteUser(email: string, full_name: string, mode: "email" | "link", out: { link?: string }) {
+  if (mode === "link") {
+    const { data, error } = await svc.auth.admin.generateLink({ type: "invite", email, options: { redirectTo: APP_URL, data: { full_name } } });
+    if (error || !data.user) throw new Fail(/already|registered|exists/i.test(error?.message ?? "") ? "email_exists" : "invite_link_failed", 400);
+    out.link = appLink(data.properties.hashed_token); return data.user.id;
+  }
+  const { data, error } = await svc.auth.admin.inviteUserByEmail(email, { redirectTo: APP_URL, data: { full_name } });
+  if (error || !data.user) throw new Fail(/already|registered|exists/i.test(error?.message ?? "") ? "email_exists" : "invite_email_failed", 400);
+  return data.user.id;
+}
+
+async function addMember(tenant_id: string, p: { email: string; full_name: string; role?: string; role_id?: string; department_id?: string | null; phone?: string }, password: string, mustChange: boolean, check?: (r: RoleRow) => void, invite: false | "email" | "link" = false, out: { link?: string } = {}) {
   if (!validEmail(p.email)) throw new Fail("invalid_email");
   if (!p.full_name) throw new Fail("name_required");
   const role = await getRole(tenant_id, p);
@@ -109,8 +126,8 @@ async function addMember(tenant_id: string, p: { email: string; full_name: strin
   const dep = needsDept(role) ? (p.department_id || null) : null;
   if (needsDept(role) && !dep) throw new Fail("department_required");
   await checkDepartment(tenant_id, dep);
-  const uid = await makeUser(p.email, p.full_name, password);
-  const { error } = await svc.from("members").insert({ user_id: uid, tenant_id, role: role.legacy_key, role_id: role.id, department_id: dep, full_name: p.full_name, phone: p.phone || null, must_change_password: mustChange });
+  const uid = invite ? await inviteUser(p.email, p.full_name, invite, out) : await makeUser(p.email, p.full_name, password);
+  const { error } = await svc.from("members").insert({ user_id: uid, tenant_id, role: role.legacy_key, role_id: role.id, department_id: dep, full_name: p.full_name, phone: p.phone || null, must_change_password: mustChange || !!invite, invite_pending: !!invite, invited_at: invite ? new Date().toISOString() : null });
   if (error) { await svc.auth.admin.deleteUser(uid); throw new Fail(error.message, 500); }
   return uid;
 }
@@ -226,10 +243,32 @@ Deno.serve(async (req) => {
 
       case "create_member": {
         const tenant_id = tenantOf("team.manage"); if (!tenant_id) throw new Fail("tenant_required");
-        const pw = tempPassword(); const email = s(body.email).toLowerCase();
-        const uid = await addMember(tenant_id, { email, full_name: s(body.full_name, 100), role: s(body.role, 20) || undefined, role_id: s(body.role_id, 60) || undefined, department_id: s(body.department_id, 60) || null, phone: s(body.phone, 20) }, pw, true, (r) => assertGrantable(me, r));
-        await audit(tenant_id, me, "member_created", email, { role: body.role ?? body.role_id });
-        return json({ ok: true, user_id: uid, email, temp_password: pw });
+        const email = s(body.email).toLowerCase();
+        const invite: false | "email" | "link" = body.invite_mode === "link" ? "link" : body.send_invite === true || body.invite_mode === "email" ? "email" : false;
+        const pw = invite ? "" : tempPassword(); const out: { link?: string } = {};
+        const uid = await addMember(tenant_id, { email, full_name: s(body.full_name, 100), role: s(body.role, 20) || undefined, role_id: s(body.role_id, 60) || undefined, department_id: s(body.department_id, 60) || null, phone: s(body.phone, 20) }, pw, true, (r) => assertGrantable(me, r), invite, out);
+        await audit(tenant_id, me, invite ? "member_invited" : "member_created", email, { role: body.role ?? body.role_id, mode: invite || "password" });
+        return json(invite ? { ok: true, user_id: uid, email, invited: true, ...(out.link ? { invite_link: out.link } : {}) } : { ok: true, user_id: uid, email, temp_password: pw });
+      }
+
+      case "resend_invite": {
+        const tenant_id = tenantOf("team.manage"); const uid = s(body.user_id, 60);
+        const { data: m } = await svc.from("members").select("*, role_row:roles(*)").eq("user_id", uid).maybeSingle();
+        if (!m || (tenant_id && m.tenant_id !== tenant_id)) throw new Fail("not_found", 404);
+        if (!m.invite_pending) throw new Fail("invite_not_pending");
+        assertGrantable(me, (m as Member & { role_row: RoleRow }).role_row);
+        const { data: u, error: ue } = await svc.auth.admin.getUserById(uid); if (ue || !u.user?.email) throw new Fail("not_found", 404);
+        let link: string | undefined;
+        if (body.invite_mode === "link") {
+          const { data, error } = await svc.auth.admin.generateLink({ type: "invite", email: u.user.email, options: { redirectTo: APP_URL } });
+          if (error) throw new Fail("invite_link_failed"); link = appLink(data.properties.hashed_token);
+        } else {
+          const { error } = await svc.auth.admin.inviteUserByEmail(u.user.email, { redirectTo: APP_URL, data: { full_name: m.full_name } });
+          if (error) throw new Fail("invite_email_failed");
+        }
+        await svc.from("members").update({ invited_at: new Date().toISOString() }).eq("user_id", uid);
+        await audit(m.tenant_id, me, "invite_resent", m.full_name, { mode: body.invite_mode === "link" ? "link" : "email" });
+        return json({ ok: true, ...(link ? { invite_link: link } : {}) });
       }
 
       case "update_member": {
@@ -321,7 +360,7 @@ Deno.serve(async (req) => {
         if (me.isPlatform && !targetRole.permissions.includes("settings.manage")) throw new Fail("platform_can_reset_admins_only", 403);
         const pw = tempPassword();
         const { error } = await svc.auth.admin.updateUserById(uid, { password: pw }); if (error) throw new Fail(error.message);
-        await svc.from("members").update({ must_change_password: true }).eq("user_id", uid);
+        await svc.from("members").update({ must_change_password: true, invite_pending: false }).eq("user_id", uid);
         await audit(m.tenant_id, me, "password_reset", m.full_name);
         return json({ ok: true, temp_password: pw });
       }

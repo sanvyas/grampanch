@@ -107,6 +107,7 @@ export const errText = (e: unknown) => {
     members_need_department: "इस भूमिका के कुछ लोगों का विभाग तय नहीं है / Some people in this role have no department", invalid_permission: "अनुमति सही नहीं है / Invalid permission",
     platform_can_reset_admins_only: "प्लेटफ़ॉर्म सिर्फ़ पंचायत प्रशासक का पासवर्ड बदल सकता है / Platform can reset panchayat admins only", department_not_found: "विभाग नहीं मिला / Department not found",
     note_required: "कारण या टिप्पणी लिखना ज़रूरी है / A note is required", invalid_transition: "इस स्थिति में यह बदलाव नहीं हो सकता, पेज ताज़ा करें / This change is not possible from the current status, refresh the page",
+    invite_email_failed: "ईमेल नहीं जा सका / The email could not be sent", invite_link_failed: "लिंक नहीं बन सका / Could not make the link", invite_not_pending: "इस व्यक्ति का निमंत्रण बाकी नहीं है / No invitation is pending for this person",
     demo_account_locked: "डेमो खाते बदले नहीं जा सकते / Demo accounts cannot be changed",
     rate_limited: "अभी बहुत अनुरोध हैं, थोड़ी देर बाद कोशिश करें / Too many requests, try again shortly",
     invalid_role: "भूमिका सही नहीं है / Invalid role", invalid_scope: "दायरा सही नहीं है / Invalid scope", not_found: "नहीं मिला / Not found",
