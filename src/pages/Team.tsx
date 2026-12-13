@@ -38,7 +38,7 @@ export function Team() {
   return (
     <>
       <div className="page-head"><h1>{t("nav_team")}</h1><button className="btn" onClick={() => setAdding(true)}><UserPlus size={20} />{t("t_add")}</button></div>
-      <div className="scroll-x"><table className="tbl">
+      <div className="scroll-x"><table className="tbl team-tbl">
         <thead><tr><th>{t("t_name")}</th><th>{t("t_role")}</th><th>{t("department")}</th><th></th></tr></thead>
         <tbody>{refs.people.map((p) => {
           const r = roleOf(p.role_id); const self = p.user_id === me?.user_id; const locked = !grantable(r);

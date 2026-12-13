@@ -128,11 +128,11 @@ export function Dashboard() {
         <p className="legend-line"><i style={{ background: "#2F4A8A" }} />{t("d_created")} <i style={{ background: "#276749" }} />{t("s_resolved")}</p>
       </section>
 
-      <div className="two" style={{ alignItems: "start" }}>
+      <div className="two">
         <section className="panel">
           <h2>{t("d_attention")}</h2>
           {d.attention.length === 0 ? <Empty>{t("d_none_attention")}</Empty> : (
-            <ul className="cases">{d.attention.map((c: any) => (
+            <ul className="cases attn">{d.attention.map((c: any) => (
               <li key={c.id}><Link className="case late" to={`/cases/${c.id}`}><div className="case-top"><span className="case-no">#{c.case_no}</span><PriorityMark p={c.priority} /></div><div className="case-title" style={{ marginBottom: 0 }}>{c.title}</div></Link></li>
             ))}</ul>
           )}
